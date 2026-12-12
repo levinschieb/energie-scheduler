@@ -38,6 +38,7 @@ public class MainApp extends Application {
     private static final DateTimeFormatter LONG = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", DE);
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", DE);
     private static final int[] FINISH_OPTIONS = {24, 7, 12, 18, 22};
+    private static final int[] EARLIEST_OPTIONS = {0, 6, 9, 12, 18, 22};
 
     private ThingServer server;
     private PlanningService service;
@@ -45,6 +46,7 @@ public class MainApp extends Application {
     // Eingabe
     private final ToggleGroup deviceGroup = new ToggleGroup();
     private final ToggleGroup finishGroup = new ToggleGroup();
+    private final ToggleGroup earliestGroup = new ToggleGroup();
     private final DatePicker datePicker = new DatePicker();
     private final Label dayTitle = new Label();
     private final Label dayKind = new Label();
@@ -164,6 +166,18 @@ public class MainApp extends Application {
         finishGroup.selectToggle(finishGroup.getToggles().get(0));
         keepSelected(finishGroup);
 
+        // Frühestens ab: untere Grenze des Zeitfensters
+        FlowPane earliestChips = new FlowPane(8, 8);
+        for (int h : EARLIEST_OPTIONS) {
+            ToggleButton chip = new ToggleButton(h == 0 ? "Egal" : String.format("%02d:00", h));
+            chip.setUserData(h);
+            chip.setToggleGroup(earliestGroup);
+            chip.getStyleClass().add("chip");
+            earliestChips.getChildren().add(chip);
+        }
+        earliestGroup.selectToggle(earliestGroup.getToggles().get(0));
+        keepSelected(earliestGroup);
+
         fixedStart.setMaxWidth(110);
         fixedStart.disableProperty().bind(compareCheck.selectedProperty().not());
         fixedStart.valueProperty().addListener(o -> { if (compareCheck.isSelected()) replan(); });
@@ -180,6 +194,7 @@ public class MainApp extends Application {
                 new VBox(4, title, tagline),
                 section("Gerät", devices),
                 section("Tag", new VBox(12, dayNav, datePicker)),
+                section("Frühestens ab", earliestChips),
                 section("Spätestens fertig um", finishChips),
                 section("Vergleich", new VBox(10, compareCheck, fixedRow)),
                 section("Standardtarif", buildTariffEditor()),
@@ -359,11 +374,13 @@ public class MainApp extends Application {
     // ---------------------------------------------------------------- Ablauf
 
     private void replan() {
-        if (service == null || deviceGroup.getSelectedToggle() == null || finishGroup.getSelectedToggle() == null) {
+        if (service == null || deviceGroup.getSelectedToggle() == null || finishGroup.getSelectedToggle() == null
+                || earliestGroup.getSelectedToggle() == null) {
             return;
         }
         Device device = (Device) deviceGroup.getSelectedToggle().getUserData();
         int finish = (Integer) finishGroup.getSelectedToggle().getUserData();
+        int earliest = (Integer) earliestGroup.getSelectedToggle().getUserData();
         LocalDate date = datePicker.getValue();
         Integer fixed = compareCheck.isSelected() ? fixedStart.getValue() : null;
         updateDayNav(date);
@@ -374,7 +391,7 @@ public class MainApp extends Application {
         int id = ++requestId;
         Task<Plan> task = new Task<>() {
             @Override protected Plan call() {
-                return service.plan(device, date, finish, fixed);
+                return service.plan(device, date, earliest, finish, fixed);
             }
         };
         task.setOnSucceeded(e -> { if (id == requestId) { busy.setVisible(false); showPlan(task.getValue()); } });

@@ -137,8 +137,13 @@ public class PlanningService {
                 ? DayKind.WEATHER_ONLY : DayKind.NONE;
     }
 
-    /** Darf im Hintergrund laufen (Netzwerkzugriff auf Open-Meteo und WoT). */
+    /** Ohne untere Grenze (Start ab 0 Uhr erlaubt). */
     public Plan plan(Device device, LocalDate date, int finishByHour, Integer fixedStart) {
+        return plan(device, date, 0, finishByHour, fixedStart);
+    }
+
+    /** Darf im Hintergrund laufen (Netzwerkzugriff auf Open-Meteo und WoT). */
+    public Plan plan(Device device, LocalDate date, int earliestHour, int finishByHour, Integer fixedStart) {
         DayKind kind = kind(date);
         Weather w = null;
         String weatherError = null;
@@ -162,8 +167,8 @@ public class PlanningService {
             default -> throw new IllegalArgumentException("Für " + date + " gibt es keine Daten.");
         }
 
-        int s1 = algo1.planStartHour(device, profile, finishByHour);
-        int s2 = algo2.planStartHour(device, profile, finishByHour);
+        int s1 = algo1.planStartHour(device, profile, earliestHour, finishByHour);
+        int s2 = algo2.planStartHour(device, profile, earliestHour, finishByHour);
         EnergySimulator.Result fixed = null;
         if (fixedStart != null) {
             if (fixedStart < 0 || fixedStart > Scheduler.lastStart(device, 24)) {

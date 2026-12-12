@@ -21,11 +21,11 @@ public class PvBatteryScheduler implements Scheduler {
     }
 
     @Override
-    public int planStartHour(Device device, HourlyProfile profile, int finishByHour) {
-        int last = Scheduler.lastStart(device, finishByHour);
-        int best = 0;
+    public int planStartHour(Device device, HourlyProfile profile, int earliestHour, int finishByHour) {
+        int last = Scheduler.lastStart(device, earliestHour, finishByHour);
+        int best = earliestHour;
         double bestCost = Double.MAX_VALUE;
-        for (int start = 0; start <= last; start++) {
+        for (int start = earliestHour; start <= last; start++) {
             double cost = simulator.simulate(profile, device, start).costEur();
             if (cost < bestCost - 1e-9) {
                 bestCost = cost;

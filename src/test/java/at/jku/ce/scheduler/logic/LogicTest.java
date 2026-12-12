@@ -43,6 +43,34 @@ class LogicTest {
     }
 
     @Test
+    void fruehestensAbWirdEingehalten() {
+        // Billigstes Fenster ist 13 Uhr; mit "frühestens ab 15" muss der Start danach liegen
+        assertEquals(15, new PriceOnlyScheduler().planStartHour(TEST, cheapAt13(), 15, 24));
+        int start = new PvBatteryScheduler(new EnergySimulator(0)).planStartHour(TEST, cheapAt13(), 15, 24);
+        assertTrue(start >= 15 && start + 2 <= 24);
+    }
+
+    @Test
+    void fensterGenauAmRandKlappt() {
+        assertEquals(10, new PriceOnlyScheduler().planStartHour(TEST, cheapAt13(), 10, 12));
+    }
+
+    @Test
+    void zuKleinesFensterWirft() {
+        // 2 h Dauer, Fenster 18:00 bis 19:00 passt nicht
+        assertThrows(IllegalArgumentException.class,
+                () -> new PriceOnlyScheduler().planStartHour(TEST, cheapAt13(), 18, 19));
+        assertThrows(IllegalArgumentException.class,
+                () -> new PvBatteryScheduler(new EnergySimulator(0)).planStartHour(TEST, cheapAt13(), 23, 24));
+    }
+
+    @Test
+    void fruehestensAbMussEinStundenwertSein() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new PriceOnlyScheduler().planStartHour(TEST, cheapAt13(), 24, 24));
+    }
+
+    @Test
     void algorithmus2LegtGeraetInPvUeberschuss() {
         double[] price = new double[24];
         Arrays.fill(price, 30);

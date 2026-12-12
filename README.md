@@ -37,6 +37,10 @@ at.jku.ce.scheduler
 └── Demo     Konsolen-Demo (optional Datum als Argument, z. B. 2025-06-15)
 ```
 
+Zeitfenster: In der Oberfläche legst du mit „Frühestens ab“ und „Spätestens fertig um“ fest, in welchem
+Fenster desselben Tages das Gerät laufen darf. Beide Algorithmen wählen nur Startzeiten darin; passt das Gerät
+nicht ins Fenster, meldet die App das. Über Mitternacht reicht das Fenster nicht (Planung pro Kalendertag).
+
 Daten: `src/main/resources/data/pv_daten.csv` und `tarif.csv`, exportiert aus
 „Stromverbrauch mit PV-Anlagewerten.xlsx“ (Blätter „Daten Solarweb“ und „Stromtarif“).
 Nutzbar sind Tage mit beiden Werten (27.09.2021 bis 31.10.2026).
