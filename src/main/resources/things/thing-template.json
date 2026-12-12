@@ -1,0 +1,39 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "id": "urn:energie-scheduler:{{ID}}",
+  "title": "{{TITLE}}",
+  "description": "Simuliertes Gerät des Smarten Energie-Schedulers",
+  "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
+  "security": ["nosec_sc"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["IDLE", "RUNNING"],
+      "readOnly": true,
+      "description": "Aktueller Zustand des Geräts",
+      "forms": [{ "href": "{{BASE}}/things/{{ID}}/properties/status" }]
+    },
+    "power": {
+      "type": "number",
+      "unit": "kW",
+      "readOnly": true,
+      "description": "Leistungsaufnahme im Betrieb (Nennleistung {{POWER}} kW)",
+      "forms": [{ "href": "{{BASE}}/things/{{ID}}/properties/power" }]
+    }
+  },
+  "actions": {
+    "start": {
+      "description": "Gerät zu einer Stunde einplanen und starten",
+      "input": {
+        "type": "object",
+        "properties": { "startHour": { "type": "integer", "minimum": 0, "maximum": 23 } },
+        "required": ["startHour"]
+      },
+      "forms": [{ "href": "{{BASE}}/things/{{ID}}/actions/start", "htv:methodName": "POST" }]
+    },
+    "stop": {
+      "description": "Gerät stoppen",
+      "forms": [{ "href": "{{BASE}}/things/{{ID}}/actions/stop", "htv:methodName": "POST" }]
+    }
+  }
+}
