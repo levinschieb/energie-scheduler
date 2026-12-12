@@ -9,6 +9,7 @@ import at.jku.ce.scheduler.data.WeatherSource;
 import at.jku.ce.scheduler.model.DayData;
 import at.jku.ce.scheduler.model.Device;
 import at.jku.ce.scheduler.model.HourlyProfile;
+import at.jku.ce.scheduler.model.Tariff;
 import at.jku.ce.scheduler.wot.ThingClient;
 
 import java.io.IOException;
@@ -26,9 +27,9 @@ public class PlanningService {
     public enum DayKind {
         /** Gemessener PV-Ertrag und Verbrauch aus der Excel. */
         MEASURED,
-        /** Kein Messwert: PV aus echter Wettervorhersage bzw. Wetterarchiv berechnet. */
+        /** Kein Messwert: PV aus echter Wettervorhersage berechnet. */
         WEATHER_ONLY,
-        /** Keine Daten (kein Tarif oder außerhalb des Wetterzeitraums). */
+        /** Keine Daten (vor den Messwerten oder außerhalb der Wettervorhersage). */
         NONE
     }
 
@@ -37,9 +38,11 @@ public class PlanningService {
      *
      * @param weather    echte Wetterdaten oder null, wenn die Wetter-API nicht erreichbar war
      * @param weatherError Grund, falls weather null ist
+     * @param tariff     verwendeter Tarif
+     * @param standardTariff true = Standardtarif, false = Zeile aus tarif.csv
      */
     public record Plan(Device device, LocalDate date, DayKind kind, HourlyProfile profile,
-                       Weather weather, String weatherError,
+                       Weather weather, String weatherError, Tariff tariff, boolean standardTariff,
                        int start1, EnergySimulator.Result result1,
                        int start2, EnergySimulator.Result result2,
                        Integer fixedStart, EnergySimulator.Result fixedResult,
@@ -59,6 +62,7 @@ public class PlanningService {
     private final List<Device> devices;
     private final ThingClient things;
     private final WeatherSource weather;
+    private volatile Tariff standardTariff;
     private final EnergySimulator simulator = new EnergySimulator();
     private final Scheduler algo1 = new PriceOnlyScheduler();
     private final Scheduler algo2 = new PvBatteryScheduler(simulator);
@@ -75,6 +79,27 @@ public class PlanningService {
         this.devices = devices;
         this.things = things;
         this.weather = weather;
+        // Bis der Nutzer etwas einträgt: letzter Tarif aus der CSV
+        this.standardTariff = Tariff.fromCsv(data.tariffs().lastEntry().getValue());
+    }
+
+    /** Standardtarif: gilt für jeden Tag ohne eigene Zeile in tarif.csv. */
+    public Tariff standardTariff() {
+        return standardTariff;
+    }
+
+    public void setStandardTariff(Tariff t) {
+        this.standardTariff = java.util.Objects.requireNonNull(t);
+    }
+
+    /** Zeile aus tarif.csv, falls vorhanden, sonst der Standardtarif. */
+    public Tariff tariffFor(LocalDate date) {
+        double[] row = data.tariffs().get(date);
+        return row != null ? Tariff.fromCsv(row) : standardTariff;
+    }
+
+    public boolean usesStandardTariff(LocalDate date) {
+        return !data.tariffs().containsKey(date);
     }
 
     public List<Device> devices() {
@@ -85,11 +110,9 @@ public class PlanningService {
         return data.measured().firstKey();
     }
 
-    /** Letzter planbarer Tag: Tarif vorhanden und innerhalb der Wettervorhersage. */
+    /** Letzter planbarer Tag: Ende der Wettervorhersage (Tarif kommt notfalls aus dem Standardtarif). */
     public LocalDate lastDate() {
-        LocalDate lastTariff = data.tariffs().lastKey();
-        LocalDate lastForecast = OpenMeteoClient.forecastTo();
-        return lastTariff.isBefore(lastForecast) ? lastTariff : lastForecast;
+        return OpenMeteoClient.forecastTo();
     }
 
     public LocalDate lastMeasuredDate() {
@@ -109,9 +132,8 @@ public class PlanningService {
         if (data.measured().containsKey(date)) {
             return DayKind.MEASURED;
         }
-        boolean hasTariff = data.tariffs().containsKey(date);
         boolean afterMeasurements = date.isAfter(lastMeasuredDate());
-        return hasTariff && afterMeasurements && !date.isAfter(OpenMeteoClient.forecastTo())
+        return afterMeasurements && !date.isAfter(OpenMeteoClient.forecastTo())
                 ? DayKind.WEATHER_ONLY : DayKind.NONE;
     }
 
@@ -135,7 +157,7 @@ public class PlanningService {
                             + "sind nicht abrufbar (" + weatherError + "). Prüfe die Internetverbindung.");
                 }
                 double consumption = data.monthlyConsumptionWh()[date.getMonthValue()];
-                profile = ProfileGenerator.forecast(w, consumption, data.tariffs().get(date));
+                profile = ProfileGenerator.forecast(w, consumption, tariffFor(date));
             }
             default -> throw new IllegalArgumentException("Für " + date + " gibt es keine Daten.");
         }
@@ -157,7 +179,7 @@ public class PlanningService {
             things.start(device.id(), s2);
             status = things.status(device.id());
         }
-        return new Plan(device, date, kind, profile, w, weatherError,
+        return new Plan(device, date, kind, profile, w, weatherError, tariffFor(date), usesStandardTariff(date),
                 s1, simulator.simulate(profile, device, s1),
                 s2, simulator.simulate(profile, device, s2),
                 fixedStart, fixed, status);

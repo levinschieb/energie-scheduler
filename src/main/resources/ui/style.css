@@ -158,6 +158,18 @@
 .spinner .increment-arrow, .spinner .decrement-arrow { -fx-background-color: -muted; }
 .spinner:disabled { -fx-opacity: 0.4; }
 
+.num-field {
+    -fx-background-color: -surface;
+    -fx-background-radius: 10;
+    -fx-border-color: -line;
+    -fx-border-radius: 10;
+    -fx-text-fill: -ink;
+    -fx-padding: 6 10 6 10;
+    -fx-alignment: center-right;
+}
+.num-field:focused { -fx-border-color: -accent; }
+.error-text { -fx-text-fill: #FF8A7A; }
+
 /* ---------- Rechte Seite ---------- */
 
 .main-scroll, .main-scroll > .viewport { -fx-background-color: -bg; -fx-background: -bg; }

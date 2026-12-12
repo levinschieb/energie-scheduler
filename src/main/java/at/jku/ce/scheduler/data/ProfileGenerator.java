@@ -2,6 +2,7 @@ package at.jku.ce.scheduler.data;
 
 import at.jku.ce.scheduler.model.DayData;
 import at.jku.ce.scheduler.model.HourlyProfile;
+import at.jku.ce.scheduler.model.Tariff;
 
 /**
  * Macht aus Tageswerten 24 Stundenwerte.
@@ -43,12 +44,12 @@ public class ProfileGenerator {
     }
 
     /** Tag ohne Messwerte: PV aus echter Einstrahlung, Verbrauch = Monatsdurchschnitt. */
-    public static HourlyProfile forecast(Weather weather, double consumptionWh, double[] tariff) {
+    public static HourlyProfile forecast(Weather weather, double consumptionWh, Tariff tariff) {
         double[] pv = new double[24];
         for (int h = 0; h < 24; h++) {
             pv[h] = weather.radiationWm2()[h] / 1000 * PV_KWP * PERFORMANCE_RATIO;
         }
-        return build(pv, consumptionWh, tariff[0], tariff[1], tariff[2]);
+        return build(pv, consumptionWh, tariff.energyCt(), tariff.gridCt(), tariff.feedInCt() / 100);
     }
 
     /** Für Tests und als Notlösung ohne Wetterdaten. */

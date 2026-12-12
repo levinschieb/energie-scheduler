@@ -61,10 +61,26 @@ class WeatherTest {
     void ohneMesswertWirdPvAusStrahlungBerechnet() throws IOException {
         LocalDate d = LocalDate.of(2026, 12, 1);
         Weather w = OpenMeteoClient.parse(sampleJson(d), d, true);
-        HourlyProfile p = ProfileGenerator.forecast(w, 50_000, new double[]{15, 10, 0.05});
+        HourlyProfile p = ProfileGenerator.forecast(w, 50_000, new at.jku.ce.scheduler.model.Tariff(15, 10, 5));
         double expected = 0.5 * ProfileGenerator.PV_KWP * ProfileGenerator.PERFORMANCE_RATIO;
         assertEquals(expected, p.pvKwh()[9], 1e-9);
         assertEquals(50.0 / 24, p.baseLoadKwh()[0], 1e-9);
+        assertEquals(5, p.feedInCt(), 1e-9);
+    }
+
+    @Test
+    void standardtarifGiltNurOhneCsvZeile() {
+        var data = CsvImporter.loadDefault();
+        var s = new PlanningService(data, Device.defaults(), null, date -> { throw new IOException("offline"); });
+        var mine = new at.jku.ce.scheduler.model.Tariff(20, 12, 4);
+        s.setStandardTariff(mine);
+        LocalDate inCsv = data.tariffs().lastKey();
+        assertFalse(s.usesStandardTariff(inCsv));
+        assertNotEquals(mine, s.tariffFor(inCsv));
+        LocalDate after = inCsv.plusDays(1);
+        assertTrue(s.usesStandardTariff(after));
+        assertEquals(mine, s.tariffFor(after));
+        assertThrows(IllegalArgumentException.class, () -> new at.jku.ce.scheduler.model.Tariff(-1, 0, 0));
     }
 
     @Test

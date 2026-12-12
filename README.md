@@ -41,6 +41,14 @@ Daten: `src/main/resources/data/pv_daten.csv` und `tarif.csv`, exportiert aus
 „Stromverbrauch mit PV-Anlagewerten.xlsx“ (Blätter „Daten Solarweb“ und „Stromtarif“).
 Nutzbar sind Tage mit beiden Werten (27.09.2021 bis 31.10.2026).
 
+## Strompreis
+
+Pro Tag aus `src/main/resources/data/tarif.csv` (Energiepreis, Netztarif, Einspeisung).
+Fehlt für einen Tag die Zeile, gilt der **Standardtarif**: In der App links unter „Standardtarif“
+die Werte des eigenen Anbieters eintragen (ct/kWh inkl. MwSt.), Übernahme mit Enter. Er wird auf
+dem Rechner gespeichert. Zeilen in tarif.csv haben Vorrang (z. B. für dynamische Tarife).
+Der Tagespreis wird mit festen Stundenfaktoren auf 24 Stunden verteilt.
+
 ## Wetterdaten (Open-Meteo)
 
 Echte Stundenwerte für Linz (Einstrahlung, Temperatur, Bewölkung), kostenlos und ohne API-Key.

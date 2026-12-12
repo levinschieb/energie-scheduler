@@ -1,11 +1,13 @@
 package at.jku.ce.scheduler.ui;
 
+import at.jku.ce.scheduler.data.TariffSettings;
 import at.jku.ce.scheduler.data.Weather;
 import at.jku.ce.scheduler.logic.EnergySimulator;
 import at.jku.ce.scheduler.logic.PlanningService;
 import at.jku.ce.scheduler.logic.PlanningService.DayKind;
 import at.jku.ce.scheduler.logic.PlanningService.Plan;
 import at.jku.ce.scheduler.model.Device;
+import at.jku.ce.scheduler.model.Tariff;
 import at.jku.ce.scheduler.wot.ThingClient;
 import at.jku.ce.scheduler.wot.ThingServer;
 import javafx.application.Application;
@@ -50,6 +52,11 @@ public class MainApp extends Application {
     private final Button nextDay = new Button("›");
     private final CheckBox compareCheck = new CheckBox("Mit eigener Startzeit vergleichen");
     private final Spinner<Integer> fixedStart = new Spinner<>(0, 23, 18);
+    private final TariffSettings tariffSettings = new TariffSettings();
+    private final TextField energyField = new TextField();
+    private final TextField gridField = new TextField();
+    private final TextField feedInField = new TextField();
+    private final Label tariffStatus = new Label();
 
     // Ergebnis
     private final Label dateLine = new Label();
@@ -78,6 +85,7 @@ public class MainApp extends Application {
         server.start();
         System.out.println("WoT-Server: " + server.baseUrl() + "/things");
         service = new PlanningService(Device.defaults(), new ThingClient(server.baseUrl()));
+        service.setStandardTariff(tariffSettings.load(service.standardTariff()));
     }
 
     @Override
@@ -174,6 +182,7 @@ public class MainApp extends Application {
                 section("Tag", new VBox(12, dayNav, datePicker)),
                 section("Spätestens fertig um", finishChips),
                 section("Vergleich", new VBox(10, compareCheck, fixedRow)),
+                section("Standardtarif", buildTariffEditor()),
                 data);
         side.getStyleClass().add("sidebar");
         side.setPrefWidth(340);
@@ -185,6 +194,58 @@ public class MainApp extends Application {
         scroll.getStyleClass().add("main-scroll");
         scroll.setPrefWidth(352);
         return scroll;
+    }
+
+    /** Drei Felder für den Tarif des eigenen Anbieters. Übernahme mit Enter oder beim Verlassen. */
+    private VBox buildTariffEditor() {
+        Tariff t = service.standardTariff();
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(8);
+        ColumnConstraints label = new ColumnConstraints();
+        label.setHgrow(Priority.ALWAYS);
+        grid.getColumnConstraints().addAll(label, new ColumnConstraints(90), new ColumnConstraints());
+        tariffRow(grid, 0, "Energiepreis", energyField, t.energyCt());
+        tariffRow(grid, 1, "Netztarif", gridField, t.gridCt());
+        tariffRow(grid, 2, "Einspeisung", feedInField, t.feedInCt());
+        wrap(tariffStatus, "small");
+        tariffStatus.setText("Gilt für alle Tage ohne eigene Zeile in tarif.csv. Werte vom Anbieter inkl. MwSt.");
+        return new VBox(10, grid, tariffStatus);
+    }
+
+    private void tariffRow(GridPane grid, int row, String name, TextField field, double value) {
+        Label n = new Label(name);
+        n.getStyleClass().add("muted");
+        field.setText(fmt2(value));
+        field.getStyleClass().add("num-field");
+        field.setOnAction(e -> applyTariff());
+        field.focusedProperty().addListener((o, was, now) -> { if (!now) applyTariff(); });
+        Label unit = new Label("ct/kWh");
+        unit.getStyleClass().add("small");
+        grid.addRow(row, n, field, unit);
+    }
+
+    private void applyTariff() {
+        try {
+            Tariff t = new Tariff(parse(energyField), parse(gridField), parse(feedInField));
+            if (t.equals(service.standardTariff())) return;
+            service.setStandardTariff(t);
+            tariffSettings.save(t);
+            tariffStatus.getStyleClass().remove("error-text");
+            tariffStatus.setText("Gespeichert. Gilt für alle Tage ohne eigene Zeile in tarif.csv.");
+            replan();
+        } catch (IllegalArgumentException e) {
+            if (!tariffStatus.getStyleClass().contains("error-text")) tariffStatus.getStyleClass().add("error-text");
+            tariffStatus.setText("Bitte nur Zahlen ab 0 eingeben, z. B. 16,9.");
+        }
+    }
+
+    private static double parse(TextField f) {
+        return Double.parseDouble(f.getText().trim().replace(',', '.'));
+    }
+
+    private static String fmt2(double v) {
+        return String.format(DE, "%.2f", v);
     }
 
     private ToggleButton deviceRow(Device d) {
@@ -387,6 +448,9 @@ public class MainApp extends Application {
         } else {
             fact(r++, "Wetter", "Nicht abrufbar. PV gleichmäßig 6–20 Uhr verteilt.");
         }
+        fact(r++, "Tarif", String.format(DE, "%s ct + %s ct Netz, Einspeisung %s ct (%s)",
+                fmt2(p.tariff().energyCt()), fmt2(p.tariff().gridCt()), fmt2(p.tariff().feedInCt()),
+                p.standardTariff() ? "Standardtarif" : "aus tarif.csv"));
         Label status = new Label("RUNNING".equals(p.thingStatus())
                 ? "Eingeplant ab " + hh(p.start2()) : String.valueOf(p.thingStatus()));
         status.getStyleClass().addAll("pill", "good");
