@@ -2,7 +2,7 @@
 
 KT Communications Engineering (JKU, WS 2026), Gruppe 7.
 
-Java-Anwendung, die zeitlich verschiebbare Haushaltsgeräte (E-Auto, Boiler, Trockner, Waschmaschine)
+Java-Anwendung, die zeitlich verschiebbare Haushaltsgeräte (Wallbox zum E-Auto-Laden, Boiler, Trockner, Waschmaschine)
 zu günstigen Strompreisen bzw. bei PV-Überschuss einplant. Die Geräte werden als simulierte
 Web-of-Things-"Things" über HTTP angesprochen.
 
@@ -67,7 +67,7 @@ startet leer, Kosten = Netzbezug × Preis − Einspeisung × Vergütung.
 ## WoT-Schnittstelle
 
 Server läuft nur auf localhost (Port 8080, solange die App läuft), ohne Authentifizierung.
-Im Browser z. B. `http://localhost:8080/things/e-auto` öffnen.
+Im Browser z. B. `http://localhost:8080/things/wallbox` öffnen.
 
 | Methode | Pfad | Bedeutung |
 |---|---|---|
@@ -78,7 +78,7 @@ Im Browser z. B. `http://localhost:8080/things/e-auto` öffnen.
 | POST | `/things/{id}/actions/start` | Body `{"startHour":15}` |
 | POST | `/things/{id}/actions/stop` | Gerät stoppen |
 
-IDs: `e-auto`, `boiler`, `trockner`, `waschmaschine`.
+IDs: `wallbox`, `boiler`, `trockner`, `waschmaschine`.
 
 ## KI-Hinweis
 

@@ -34,9 +34,9 @@ class ThingServerTest {
 
     @Test
     void thingDescriptionEnthaeltPlatzhalterErsetzt() {
-        String td = client.thingDescription("e-auto");
+        String td = client.thingDescription("wallbox");
         assertTrue(td.contains("https://www.w3.org/2022/wot/td/v1.1"));
-        assertTrue(td.contains(server.baseUrl() + "/things/e-auto/actions/start"));
+        assertTrue(td.contains(server.baseUrl() + "/things/wallbox/actions/start"));
         assertFalse(td.contains("{{"));
     }
 
