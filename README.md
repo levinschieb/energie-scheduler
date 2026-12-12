@@ -28,12 +28,12 @@ In IntelliJ: `ui/Launcher.java` mit Rechtsklick → Run starten (nicht `MainApp`
 
 ```
 at.jku.ce.scheduler
-├── data/    CsvImporter, ProfileGenerator          (Tageswerte → 24 Stundenwerte)
+├── data/    CsvImporter, ProfileGenerator, OpenMeteoClient (echte Wetterdaten Linz)
 ├── model/   Device, DayData, HourlyProfile, DeviceState
 ├── logic/   Scheduler (Interface), PriceOnlyScheduler (Alg. 1), PvBatteryScheduler (Alg. 2),
 │            EnergySimulator (Simulation + Kosten), PlanningService (Einstieg für die UI)
 ├── wot/     ThingServer, ThingClient, SimulatedThing
-├── ui/      MainApp (JavaFX), Launcher
+├── ui/      MainApp, DayRibbon (Tagesband), style.css, Launcher
 └── Demo     Konsolen-Demo (optional Datum als Argument, z. B. 2025-06-15)
 ```
 
@@ -41,12 +41,25 @@ Daten: `src/main/resources/data/pv_daten.csv` und `tarif.csv`, exportiert aus
 „Stromverbrauch mit PV-Anlagewerten.xlsx“ (Blätter „Daten Solarweb“ und „Stromtarif“).
 Nutzbar sind Tage mit beiden Werten (27.09.2021 bis 31.10.2026).
 
-Vereinfachungen: Stundenprofile sind fiktiv (PV-Sinuskurve 6–20 Uhr, feste Preisfaktoren,
-gleichmäßige Grundlast), Speicher 10 kWh startet leer, Kosten = Netzbezug × Preis − Einspeisung × Vergütung.
+## Wetterdaten (Open-Meteo)
+
+Echte Stundenwerte für Linz (Einstrahlung, Temperatur, Bewölkung), kostenlos und ohne API-Key.
+Ältere Tage über die Archiv-API, die letzten 92 und die nächsten 16 Tage über die Forecast-API.
+
+- **Tage mit Messwerten** (bis 31.10.2026): Der gemessene PV-Tagesertrag wird im Verhältnis der
+  echten stündlichen Einstrahlung auf die Stunden verteilt.
+- **Tage ohne Messwerte** (ab 1.11.2026 bis 16 Tage in die Zukunft): PV = Einstrahlung × 9 kWp × 0,8
+  (Anlagengröße aus den Spitzentagen der Messdaten geschätzt), Verbrauch = Monatsdurchschnitt.
+- **Ohne Internet**: Messtage funktionieren weiter (PV dann gleichmäßig 6–20 Uhr verteilt, wird in
+  der Oberfläche angezeigt). Tage ohne Messwerte lassen sich dann nicht planen.
+
+Weitere Vereinfachungen: feste Preisfaktoren je Stunde, gleichmäßige Grundlast, Speicher 10 kWh
+startet leer, Kosten = Netzbezug × Preis − Einspeisung × Vergütung.
 
 ## WoT-Schnittstelle
 
-Server läuft nur auf localhost (Port 8080 in der Demo), ohne Authentifizierung.
+Server läuft nur auf localhost (Port 8080, solange die App läuft), ohne Authentifizierung.
+Im Browser z. B. `http://localhost:8080/things/e-auto` öffnen.
 
 | Methode | Pfad | Bedeutung |
 |---|---|---|

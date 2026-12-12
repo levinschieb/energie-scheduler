@@ -1,24 +1,45 @@
 package at.jku.ce.scheduler.logic;
 
 import at.jku.ce.scheduler.data.CsvImporter;
+import at.jku.ce.scheduler.data.Dataset;
+import at.jku.ce.scheduler.data.OpenMeteoClient;
 import at.jku.ce.scheduler.data.ProfileGenerator;
+import at.jku.ce.scheduler.data.Weather;
+import at.jku.ce.scheduler.data.WeatherSource;
 import at.jku.ce.scheduler.model.DayData;
 import at.jku.ce.scheduler.model.Device;
 import at.jku.ce.scheduler.model.HourlyProfile;
 import at.jku.ce.scheduler.wot.ThingClient;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NavigableMap;
 
 /**
  * Einziger Einstiegspunkt der Oberfläche in die Logik (Trennung Präsentation / Logik).
- * Plant mit beiden Algorithmen, vergleicht die Kosten und startet das Gerät über die WoT-Schnittstelle.
+ * Holt Daten und Wetter, plant mit beiden Algorithmen, vergleicht die Kosten und startet das
+ * Gerät über die WoT-Schnittstelle.
  */
 public class PlanningService {
 
-    /** Ergebnis für die Anzeige. fixed* ist null, wenn keine feste Startzeit angegeben wurde (UC2). */
-    public record Plan(Device device, LocalDate date, HourlyProfile profile,
+    /** Woher die Werte eines Tages kommen. */
+    public enum DayKind {
+        /** Gemessener PV-Ertrag und Verbrauch aus der Excel. */
+        MEASURED,
+        /** Kein Messwert: PV aus echter Wettervorhersage bzw. Wetterarchiv berechnet. */
+        WEATHER_ONLY,
+        /** Keine Daten (kein Tarif oder außerhalb des Wetterzeitraums). */
+        NONE
+    }
+
+    /**
+     * Ergebnis für die Anzeige.
+     *
+     * @param weather    echte Wetterdaten oder null, wenn die Wetter-API nicht erreichbar war
+     * @param weatherError Grund, falls weather null ist
+     */
+    public record Plan(Device device, LocalDate date, DayKind kind, HourlyProfile profile,
+                       Weather weather, String weatherError,
                        int start1, EnergySimulator.Result result1,
                        int start2, EnergySimulator.Result result2,
                        Integer fixedStart, EnergySimulator.Result fixedResult,
@@ -28,26 +49,32 @@ public class PlanningService {
         public double savingEur() {
             return result1.costEur() - result2.costEur();
         }
+
+        public int finishHour() {
+            return start2 + (int) Math.ceil(device.durationH());
+        }
     }
 
-    private final NavigableMap<LocalDate, DayData> days;
+    private final Dataset data;
     private final List<Device> devices;
     private final ThingClient things;
+    private final WeatherSource weather;
     private final EnergySimulator simulator = new EnergySimulator();
     private final Scheduler algo1 = new PriceOnlyScheduler();
     private final Scheduler algo2 = new PvBatteryScheduler(simulator);
 
     public PlanningService(List<Device> devices, ThingClient things) {
-        this(CsvImporter.loadDefault(), devices, things);
+        this(CsvImporter.loadDefault(), devices, things, new OpenMeteoClient());
     }
 
-    public PlanningService(NavigableMap<LocalDate, DayData> days, List<Device> devices, ThingClient things) {
-        if (days.isEmpty()) {
+    public PlanningService(Dataset data, List<Device> devices, ThingClient things, WeatherSource weather) {
+        if (data.measured().isEmpty()) {
             throw new IllegalArgumentException("Keine Tagesdaten vorhanden");
         }
-        this.days = days;
+        this.data = data;
         this.devices = devices;
         this.things = things;
+        this.weather = weather;
     }
 
     public List<Device> devices() {
@@ -55,30 +82,71 @@ public class PlanningService {
     }
 
     public LocalDate firstDate() {
-        return days.firstKey();
+        return data.measured().firstKey();
     }
 
+    /** Letzter planbarer Tag: Tarif vorhanden und innerhalb der Wettervorhersage. */
     public LocalDate lastDate() {
-        return days.lastKey();
+        LocalDate lastTariff = data.tariffs().lastKey();
+        LocalDate lastForecast = OpenMeteoClient.forecastTo();
+        return lastTariff.isBefore(lastForecast) ? lastTariff : lastForecast;
     }
 
-    public boolean hasData(LocalDate date) {
-        return days.containsKey(date);
+    public LocalDate lastMeasuredDate() {
+        return data.measured().lastKey();
     }
 
-    public Plan plan(Device device, LocalDate date, int finishByHour, Integer fixedStart) {
-        DayData day = days.get(date);
-        if (day == null) {
-            throw new IllegalArgumentException("Keine Daten für " + date);
+    /** Sinnvoller Starttag: heute, falls planbar, sonst der letzte Messtag. */
+    public LocalDate defaultDate() {
+        LocalDate today = LocalDate.now();
+        return kind(today) != DayKind.NONE ? today : lastMeasuredDate();
+    }
+
+    public DayKind kind(LocalDate date) {
+        if (date == null) {
+            return DayKind.NONE;
         }
-        HourlyProfile profile = ProfileGenerator.generate(day);
+        if (data.measured().containsKey(date)) {
+            return DayKind.MEASURED;
+        }
+        boolean hasTariff = data.tariffs().containsKey(date);
+        boolean afterMeasurements = date.isAfter(lastMeasuredDate());
+        return hasTariff && afterMeasurements && !date.isAfter(OpenMeteoClient.forecastTo())
+                ? DayKind.WEATHER_ONLY : DayKind.NONE;
+    }
+
+    /** Darf im Hintergrund laufen (Netzwerkzugriff auf Open-Meteo und WoT). */
+    public Plan plan(Device device, LocalDate date, int finishByHour, Integer fixedStart) {
+        DayKind kind = kind(date);
+        Weather w = null;
+        String weatherError = null;
+        try {
+            w = weather.fetch(date);
+        } catch (IOException e) {
+            weatherError = e.getMessage();
+        }
+
+        HourlyProfile profile;
+        switch (kind) {
+            case MEASURED -> profile = ProfileGenerator.generate(data.measured().get(date), w);
+            case WEATHER_ONLY -> {
+                if (w == null) {
+                    throw new IllegalStateException("Für " + date + " gibt es keine Messwerte, und die Wetterdaten "
+                            + "sind nicht abrufbar (" + weatherError + "). Prüfe die Internetverbindung.");
+                }
+                double consumption = data.monthlyConsumptionWh()[date.getMonthValue()];
+                profile = ProfileGenerator.forecast(w, consumption, data.tariffs().get(date));
+            }
+            default -> throw new IllegalArgumentException("Für " + date + " gibt es keine Daten.");
+        }
 
         int s1 = algo1.planStartHour(device, profile, finishByHour);
         int s2 = algo2.planStartHour(device, profile, finishByHour);
         EnergySimulator.Result fixed = null;
         if (fixedStart != null) {
             if (fixedStart < 0 || fixedStart > Scheduler.lastStart(device, 24)) {
-                throw new IllegalArgumentException("Feste Startzeit " + fixedStart + ":00 passt nicht in den Tag");
+                throw new IllegalArgumentException("Mit Start um " + fixedStart + ":00 wird "
+                        + device.name() + " heute nicht mehr fertig.");
             }
             fixed = simulator.simulate(profile, device, fixedStart);
         }
@@ -89,7 +157,7 @@ public class PlanningService {
             things.start(device.id(), s2);
             status = things.status(device.id());
         }
-        return new Plan(device, date, profile,
+        return new Plan(device, date, kind, profile, w, weatherError,
                 s1, simulator.simulate(profile, device, s1),
                 s2, simulator.simulate(profile, device, s2),
                 fixedStart, fixed, status);

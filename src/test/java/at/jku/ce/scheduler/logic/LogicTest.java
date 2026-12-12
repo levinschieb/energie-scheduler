@@ -73,8 +73,11 @@ class LogicTest {
 
     @Test
     void csvImportUndProfil() {
-        var days = CsvImporter.loadDefault();
+        var data = CsvImporter.loadDefault();
+        var days = data.measured();
         assertTrue(days.size() > 1000);
+        assertTrue(data.tariffs().lastKey().isAfter(days.lastKey()));
+        assertTrue(data.monthlyConsumptionWh()[12] > data.monthlyConsumptionWh()[7]);
         DayData day = days.get(LocalDate.of(2025, 6, 15));
         assertNotNull(day);
         HourlyProfile p = ProfileGenerator.generate(day);

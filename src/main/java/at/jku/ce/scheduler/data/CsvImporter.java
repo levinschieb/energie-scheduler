@@ -9,45 +9,52 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.TreeMap;
 
-/** Liest pv_daten.csv und tarif.csv (aus Excel exportiert) und verbindet sie über das Datum. */
+/** Liest pv_daten.csv und tarif.csv (aus Excel exportiert). */
 public class CsvImporter {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-    /** Lädt die mitgelieferten Beispieldaten aus src/main/resources/data. */
-    public static TreeMap<LocalDate, DayData> loadDefault() {
+    /** Lädt die mitgelieferten Daten aus src/main/resources/data. */
+    public static Dataset loadDefault() {
         try {
             return load(resource("/data/pv_daten.csv"), resource("/data/tarif.csv"));
         } catch (IOException e) {
-            throw new IllegalStateException("Beispieldaten konnten nicht gelesen werden", e);
+            throw new IllegalStateException("Daten konnten nicht gelesen werden", e);
         }
     }
 
-    /** Nur Tage, für die es PV- UND Tarifdaten gibt, kommen ins Ergebnis. */
-    public static TreeMap<LocalDate, DayData> load(InputStream pvCsv, InputStream tarifCsv) throws IOException {
-        Map<LocalDate, double[]> tarif = new HashMap<>();
+    public static Dataset load(InputStream pvCsv, InputStream tarifCsv) throws IOException {
+        TreeMap<LocalDate, double[]> tariffs = new TreeMap<>();
         for (String[] r : rows(tarifCsv)) {
-            tarif.put(LocalDate.parse(r[0], DATE),
-                    new double[]{num(r[1]), num(r[2]), num(r[3])});
+            tariffs.put(LocalDate.parse(r[0], DATE), new double[]{num(r[1]), num(r[2]), num(r[3])});
         }
-        TreeMap<LocalDate, DayData> days = new TreeMap<>();
+
+        TreeMap<LocalDate, DayData> measured = new TreeMap<>();
+        double[] sum = new double[13];
+        int[] count = new int[13];
         for (String[] r : rows(pvCsv)) {
             LocalDate date = LocalDate.parse(r[0], DATE);
-            double[] t = tarif.get(date);
+            double consumption = num(r[2]);
+            sum[date.getMonthValue()] += consumption;
+            count[date.getMonthValue()]++;
+            double[] t = tariffs.get(date);
             if (t != null) {
-                days.put(date, new DayData(date, num(r[1]), num(r[2]), t[0], t[1], t[2]));
+                measured.put(date, new DayData(date, num(r[1]), consumption, t[0], t[1], t[2]));
             }
         }
-        return days;
+        double[] monthly = new double[13];
+        for (int m = 1; m <= 12; m++) {
+            monthly[m] = count[m] > 0 ? sum[m] / count[m] : 0;
+        }
+        return new Dataset(measured, tariffs, monthly);
     }
 
-    private static java.util.List<String[]> rows(InputStream in) throws IOException {
+    private static List<String[]> rows(InputStream in) throws IOException {
         try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            return br.lines().skip(1)                 // Kopfzeile überspringen
+            return br.lines().skip(1)
                     .filter(l -> !l.isBlank())
                     .map(l -> l.split(";"))
                     .toList();

@@ -1,0 +1,143 @@
+/* Energie-Scheduler: kühles Grau-Blau als Grund, drei Bedeutungsfarben
+   Sonne #F2A900, Netzpreis #4A63D9, Speicher/Ersparnis #138D7F, Schrift #1F2D3A */
+
+.root {
+    -fx-font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+    -fx-font-size: 13px;
+    -ink: #1F2D3A;
+    -muted: #66788A;
+    -mist: #E9EEF2;
+    -line: #D5DDE4;
+    -tide: #138D7F;
+    -price: #4A63D9;
+    -fx-accent: #1F2D3A;
+    -fx-focus-color: #4A63D9;
+    -fx-faint-focus-color: rgba(74,99,217,0.13);
+}
+
+.app { -fx-background-color: -mist; }
+
+/* ---------- Seitenleiste ---------- */
+
+.sidebar {
+    -fx-background-color: white;
+    -fx-border-color: transparent -line transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 28 24 22 24;
+}
+
+.app-title {
+    -fx-font-size: 21px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ink;
+}
+
+.muted { -fx-text-fill: -muted; }
+.hint { -fx-text-fill: -muted; -fx-font-size: 12px; }
+
+.field-label {
+    -fx-text-fill: -ink;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+
+/* Geräte als ruhige Auswahlzeilen */
+.device {
+    -fx-background-color: transparent;
+    -fx-background-radius: 10;
+    -fx-border-color: -line;
+    -fx-border-radius: 10;
+    -fx-padding: 9 12 9 12;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+.device:hover { -fx-background-color: #F3F6F8; }
+.device:selected {
+    -fx-background-color: -ink;
+    -fx-border-color: -ink;
+}
+.device:focused { -fx-border-color: -price; }
+.device:selected:focused { -fx-border-color: -price; }
+.device-name { -fx-text-fill: -ink; -fx-font-size: 14px; -fx-font-weight: bold; }
+.device-spec { -fx-text-fill: -muted; -fx-font-size: 12px; }
+.device:selected .device-name { -fx-text-fill: white; }
+.device:selected .device-spec { -fx-text-fill: #B9C6D2; }
+
+.date-picker, .spinner {
+    -fx-background-radius: 8;
+}
+.date-picker > .text-field, .spinner > .text-field {
+    -fx-background-color: white;
+    -fx-background-radius: 8 0 0 8;
+    -fx-border-color: -line;
+    -fx-border-radius: 8 0 0 8;
+    -fx-padding: 7 10 7 10;
+    -fx-text-fill: -ink;
+}
+.date-picker > .arrow-button, .spinner .increment-arrow-button, .spinner .decrement-arrow-button {
+    -fx-background-color: #F3F6F8;
+}
+.date-cell.forecast-day { -fx-text-fill: -price; -fx-font-weight: bold; }
+
+.check-box { -fx-text-fill: -ink; }
+.check-box > .box {
+    -fx-background-color: white;
+    -fx-border-color: -line;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+.check-box:selected > .box { -fx-background-color: -ink; -fx-border-color: -ink; }
+.check-box:selected > .box > .mark { -fx-background-color: white; }
+
+/* ---------- Hauptbereich ---------- */
+
+.main-scroll, .main-scroll > .viewport { -fx-background-color: -mist; -fx-background: -mist; }
+.main { -fx-padding: 34 40 40 40; }
+
+.date-line { -fx-text-fill: -muted; -fx-font-size: 14px; }
+
+/* Die Antwort ist das Erste, was man liest */
+.headline {
+    -fx-text-fill: -ink;
+    -fx-font-size: 34px;
+    -fx-font-weight: bold;
+}
+.headline.error { -fx-text-fill: #9A3B3B; -fx-font-size: 26px; }
+
+.subline { -fx-text-fill: -ink; -fx-font-size: 15px; }
+
+.saving {
+    -fx-background-color: rgba(19,141,127,0.10);
+    -fx-background-radius: 999;
+    -fx-text-fill: #0E6F64;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 6 14 6 14;
+}
+.saving.neutral {
+    -fx-background-color: rgba(102,120,138,0.10);
+    -fx-text-fill: -muted;
+    -fx-font-weight: normal;
+}
+
+.panel {
+    -fx-background-color: white;
+    -fx-background-radius: 14;
+    -fx-padding: 18 20 16 20;
+}
+.legend { -fx-text-fill: -muted; -fx-font-size: 12px; }
+
+.section-title { -fx-text-fill: -ink; -fx-font-size: 15px; -fx-font-weight: bold; }
+
+.row-name { -fx-text-fill: -ink; }
+.row-name-best { -fx-text-fill: -ink; -fx-font-weight: bold; }
+.row-cost { -fx-text-fill: -ink; -fx-font-size: 14px; }
+.row-cost-best { -fx-text-fill: #0E6F64; -fx-font-size: 14px; -fx-font-weight: bold; }
+
+.bar-track { -fx-background-color: #DCE3E9; -fx-background-radius: 4; -fx-min-height: 8; -fx-max-height: 8; }
+.bar { -fx-background-color: #9AA9B6; -fx-background-radius: 4; }
+.bar-best { -fx-background-color: -tide; -fx-background-radius: 4; }
+
+.fact { -fx-text-fill: -muted; -fx-font-size: 12px; }
+
+.progress-indicator { -fx-progress-color: -price; }
