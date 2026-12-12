@@ -1,29 +1,32 @@
 package at.jku.ce.scheduler.logic;
 
 import at.jku.ce.scheduler.model.Device;
+import at.jku.ce.scheduler.model.HourlyProfile;
 
-/** Algorithmus 1: günstigstes zusammenhängendes Fenster nur nach Netzstrompreis (Sliding Window). */
+/** Algorithmus 1 (F4): günstigstes zusammenhängendes Fenster nur nach Netzstrompreis (Sliding Window). */
 public class PriceOnlyScheduler implements Scheduler {
 
     @Override
-    public int planStartHour(Device device, double[] prices, int finishByHour) {
-        int hours = (int) Math.ceil(device.durationH());
-        int lastStart = finishByHour - hours;
-        if (prices.length != 24 || hours < 1 || lastStart < 0) {
-            throw new IllegalArgumentException("Kein gültiges Zeitfenster für " + device.name());
-        }
-        int bestStart = 0;
+    public String name() {
+        return "Algorithmus 1 (nur Preis)";
+    }
+
+    @Override
+    public int planStartHour(Device device, HourlyProfile profile, int finishByHour) {
+        int last = Scheduler.lastStart(device, finishByHour);
+        double[] load = EnergySimulator.deviceLoad(device, 0);
+        int best = 0;
         double bestCost = Double.MAX_VALUE;
-        for (int start = 0; start <= lastStart; start++) {
+        for (int start = 0; start <= last; start++) {
             double cost = 0;
-            for (int h = start; h < start + hours; h++) {
-                cost += prices[h];
+            for (int i = 0; start + i < 24 && load[i] > 0; i++) {
+                cost += load[i] * profile.priceCt()[start + i];
             }
             if (cost < bestCost) {
                 bestCost = cost;
-                bestStart = start;
+                best = start;
             }
         }
-        return bestStart;
+        return best;
     }
 }

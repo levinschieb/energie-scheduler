@@ -16,22 +16,33 @@ Web-of-Things-"Things" über HTTP angesprochen.
 ```bash
 mvn test                 # Tests (WoT-Server + Scheduler)
 mvn compile exec:java    # Konsolen-Demo: Server starten, Geräte planen
-mvn javafx:run           # JavaFX-Oberfläche (aktuell nur Platzhalter)
+mvn javafx:run           # JavaFX-Oberfläche
+```
+
+In IntelliJ: `ui/Launcher.java` mit Rechtsklick → Run starten (nicht `MainApp` direkt).
+
+```
 ```
 
 ## Aufbau
 
 ```
 at.jku.ce.scheduler
-├── model/   Device, DeviceState
-├── logic/   Scheduler (Interface), PriceOnlyScheduler (Algorithmus 1)
+├── data/    CsvImporter, ProfileGenerator          (Tageswerte → 24 Stundenwerte)
+├── model/   Device, DayData, HourlyProfile, DeviceState
+├── logic/   Scheduler (Interface), PriceOnlyScheduler (Alg. 1), PvBatteryScheduler (Alg. 2),
+│            EnergySimulator (Simulation + Kosten), PlanningService (Einstieg für die UI)
 ├── wot/     ThingServer, ThingClient, SimulatedThing
-├── ui/      MainApp (JavaFX)
-└── Demo     Konsolen-Demo
+├── ui/      MainApp (JavaFX), Launcher
+└── Demo     Konsolen-Demo (optional Datum als Argument, z. B. 2025-06-15)
 ```
 
-Noch offen (laut MS 1): `data/` (CsvImporter, ProfileGenerator), Algorithmus 2 (PV + Batterie),
-EnergySimulator, CostCalculator, InputView/ResultView/MainController.
+Daten: `src/main/resources/data/pv_daten.csv` und `tarif.csv`, exportiert aus
+„Stromverbrauch mit PV-Anlagewerten.xlsx“ (Blätter „Daten Solarweb“ und „Stromtarif“).
+Nutzbar sind Tage mit beiden Werten (27.09.2021 bis 31.10.2026).
+
+Vereinfachungen: Stundenprofile sind fiktiv (PV-Sinuskurve 6–20 Uhr, feste Preisfaktoren,
+gleichmäßige Grundlast), Speicher 10 kWh startet leer, Kosten = Netzbezug × Preis − Einspeisung × Vergütung.
 
 ## WoT-Schnittstelle
 

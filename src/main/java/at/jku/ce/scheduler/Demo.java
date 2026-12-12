@@ -1,37 +1,33 @@
 package at.jku.ce.scheduler;
 
-import at.jku.ce.scheduler.logic.PriceOnlyScheduler;
-import at.jku.ce.scheduler.logic.Scheduler;
+import at.jku.ce.scheduler.logic.PlanningService;
 import at.jku.ce.scheduler.model.Device;
 import at.jku.ce.scheduler.wot.ThingClient;
 import at.jku.ce.scheduler.wot.ThingServer;
 
+import java.time.LocalDate;
+
 /**
- * Konsolen-Demo des ganzen Wegs: Server starten, Geräte über HTTP finden,
- * Startzeit berechnen, Gerät über die Action "start" einplanen.
- * Starten mit: mvn compile exec:java
+ * Konsolen-Demo ohne Oberfläche: Server starten, alle Geräte für einen Tag planen,
+ * Algorithmen vergleichen, Geräte über WoT starten. Starten mit: mvn compile exec:java
  */
 public class Demo {
 
     public static void main(String[] args) throws Exception {
         ThingServer server = new ThingServer(Device.defaults(), 8080);
         server.start();
-        System.out.println("WoT-Server läuft auf " + server.baseUrl());
-
         ThingClient client = new ThingClient(server.baseUrl());
-        System.out.println("Things: " + client.listThings());
+        System.out.println("WoT-Server: " + server.baseUrl() + "/things");
 
-        // Platzhalter-Preise (ct/kWh): nachts und mittags günstig, abends teuer
-        double[] prices = new double[24];
-        for (int h = 0; h < 24; h++) {
-            prices[h] = (h < 6 || (h >= 11 && h <= 14)) ? 18 : (h >= 17 && h <= 21 ? 38 : 28);
-        }
+        PlanningService service = new PlanningService(Device.defaults(), client);
+        LocalDate date = args.length > 0 ? LocalDate.parse(args[0]) : LocalDate.of(2026, 7, 15);
+        System.out.println("Tag: " + date + "\n");
 
-        Scheduler scheduler = new PriceOnlyScheduler();
-        for (Device d : Device.defaults()) {
-            int start = scheduler.planStartHour(d, prices, 24);
-            client.start(d.id(), start);
-            System.out.printf("%-18s Start %02d:00 -> Status %s%n", d.name(), start, client.status(d.id()));
+        for (Device d : service.devices()) {
+            var p = service.plan(d, date, 24, 18);
+            System.out.printf("%-18s Alg1 %02d:00 %6.2f €  |  Alg2 %02d:00 %6.2f €  |  fix 18:00 %6.2f €  |  WoT: %s%n",
+                    d.name(), p.start1(), p.result1().costEur(), p.start2(), p.result2().costEur(),
+                    p.fixedResult().costEur(), p.thingStatus());
         }
         server.stop();
     }

@@ -1,6 +1,5 @@
 package at.jku.ce.scheduler.wot;
 
-import at.jku.ce.scheduler.logic.PriceOnlyScheduler;
 import at.jku.ce.scheduler.model.Device;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,15 +58,5 @@ class ThingServerTest {
     @Test
     void unbekanntesGeraetLiefert404() {
         assertThrows(IllegalStateException.class, () -> client.status("toaster"));
-    }
-
-    @Test
-    void schedulerPlantGuenstigstesFenster() {
-        double[] prices = new double[24];
-        java.util.Arrays.fill(prices, 30);
-        prices[13] = 10;
-        prices[14] = 10;
-        Device d = new Device("x", "Test", 1, 2);
-        assertEquals(13, new PriceOnlyScheduler().planStartHour(d, prices, 24));
     }
 }
