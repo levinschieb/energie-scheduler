@@ -1,143 +1,205 @@
-/* Energie-Scheduler: kühles Grau-Blau als Grund, drei Bedeutungsfarben
-   Sonne #F2A900, Netzpreis #4A63D9, Speicher/Ersparnis #138D7F, Schrift #1F2D3A */
+/* Energie-Scheduler im Stil der Tracker-App: dunkel, ruhig, abgerundete Flächen.
+   Grund #0F0F10, Fläche #1A1A1C, Fläche 2 #242426, Linie #303033,
+   Schrift #F4F4F5, gedämpft #A1A1A6, Akzent #30D58F, Blau #4DA3FF, Orange #FFB340 */
 
 .root {
-    -fx-font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+    -fx-font-family: "System";
     -fx-font-size: 13px;
-    -ink: #1F2D3A;
-    -muted: #66788A;
-    -mist: #E9EEF2;
-    -line: #D5DDE4;
-    -tide: #138D7F;
-    -price: #4A63D9;
-    -fx-accent: #1F2D3A;
-    -fx-focus-color: #4A63D9;
-    -fx-faint-focus-color: rgba(74,99,217,0.13);
+    -bg: #0F0F10;
+    -surface: #1A1A1C;
+    -surf2: #242426;
+    -line: #303033;
+    -ink: #F4F4F5;
+    -muted: #A1A1A6;
+    -muted2: #7D7D83;
+    -accent: #30D58F;
+    -c2: #4DA3FF;
+    -c3: #FFB340;
+    -fx-base: #1A1A1C;
+    -fx-background: #0F0F10;
+    -fx-control-inner-background: #1A1A1C;
+    -fx-text-base-color: #F4F4F5;
+    -fx-accent: #30D58F;
+    -fx-focus-color: rgba(48,213,143,0.7);
+    -fx-faint-focus-color: transparent;
 }
 
-.app { -fx-background-color: -mist; }
+.app { -fx-background-color: -bg; }
 
-/* ---------- Seitenleiste ---------- */
-
-.sidebar {
-    -fx-background-color: white;
-    -fx-border-color: transparent -line transparent transparent;
-    -fx-border-width: 0 1 0 0;
-    -fx-padding: 28 24 22 24;
-}
-
-.app-title {
-    -fx-font-size: 21px;
-    -fx-font-weight: bold;
-    -fx-text-fill: -ink;
-}
-
+.label { -fx-text-fill: -ink; }
 .muted { -fx-text-fill: -muted; }
-.hint { -fx-text-fill: -muted; -fx-font-size: 12px; }
+.small { -fx-text-fill: -muted; -fx-font-size: 12px; }
+.section { -fx-text-fill: -muted; -fx-font-size: 12px; }
 
-.field-label {
-    -fx-text-fill: -ink;
-    -fx-font-weight: bold;
-    -fx-font-size: 13px;
-}
+/* ---------- Linke Spalte ---------- */
 
-/* Geräte als ruhige Auswahlzeilen */
-.device {
-    -fx-background-color: transparent;
-    -fx-background-radius: 10;
-    -fx-border-color: -line;
-    -fx-border-radius: 10;
-    -fx-padding: 9 12 9 12;
+.sidebar { -fx-padding: 30 20 24 28; }
+
+.app-title { -fx-font-size: 24px; -fx-font-weight: bold; }
+
+/* Geräte wie die Zeilen in der Tracker-App */
+.rowcard {
+    -fx-background-color: -surface;
+    -fx-background-radius: 16;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 16;
+    -fx-padding: 9 12 9 10;
     -fx-alignment: center-left;
     -fx-cursor: hand;
 }
-.device:hover { -fx-background-color: #F3F6F8; }
-.device:selected {
+.rowcard:hover { -fx-background-color: #1F1F22; }
+.rowcard:selected { -fx-border-color: -accent; }
+.rowcard:focused { -fx-border-color: -line; }
+.rowcard:selected:focused { -fx-border-color: -accent; }
+
+.tile {
+    -fx-background-color: -surf2;
+    -fx-background-radius: 12;
+    -fx-min-width: 40; -fx-min-height: 40;
+    -fx-max-width: 40; -fx-max-height: 40;
+}
+.tile .label { -fx-text-fill: -accent; -fx-font-size: 13px; -fx-font-weight: bold; }
+.rowcard:selected .tile { -fx-background-color: -accent; }
+.rowcard:selected .tile .label { -fx-text-fill: #111112; }
+.row-name { -fx-font-size: 14px; -fx-font-weight: bold; }
+.row-sub { -fx-text-fill: -muted; -fx-font-size: 12px; }
+
+/* Tag wählen */
+.icon-btn {
+    -fx-background-color: -surface;
+    -fx-background-radius: 22;
+    -fx-border-color: -line;
+    -fx-border-radius: 22;
+    -fx-min-width: 40; -fx-min-height: 40;
+    -fx-max-width: 40; -fx-max-height: 40;
+    -fx-text-fill: -ink;
+    -fx-font-size: 16px;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+.icon-btn:hover { -fx-background-color: -surf2; }
+.icon-btn:disabled { -fx-opacity: 0.35; }
+
+.day-title { -fx-font-size: 16px; -fx-font-weight: bold; }
+
+.date-picker {
+    -fx-background-color: -surface;
+    -fx-background-radius: 12;
+    -fx-border-color: -line;
+    -fx-border-radius: 12;
+}
+.date-picker > .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: -ink;
+    -fx-padding: 9 12 9 12;
+}
+.date-picker > .arrow-button { -fx-background-color: transparent; -fx-padding: 0 12 0 6; }
+.date-picker > .arrow-button > .arrow { -fx-background-color: -muted; }
+
+.date-picker-popup {
+    -fx-background-color: -surface;
+    -fx-border-color: -line;
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
+}
+.date-picker-popup > .month-year-pane { -fx-background-color: -surface; }
+.date-picker-popup .label { -fx-text-fill: -ink; }
+.date-picker-popup .spinner .button { -fx-background-color: transparent; }
+.date-picker-popup .spinner .button .left-arrow,
+.date-picker-popup .spinner .button .right-arrow { -fx-background-color: -muted; }
+.calendar-grid { -fx-background-color: -surface; }
+.day-name-cell { -fx-background-color: -surface; -fx-text-fill: -muted; }
+.date-cell { -fx-background-color: -surface; -fx-text-fill: -ink; -fx-background-radius: 8; }
+.date-cell:hover { -fx-background-color: -surf2; }
+.date-cell:disabled { -fx-opacity: 0.25; }
+.date-cell.previous-month, .date-cell.next-month { -fx-text-fill: -muted2; }
+.date-cell.today { -fx-border-color: -line; -fx-border-radius: 8; }
+.date-cell.selected { -fx-background-color: -ink; -fx-text-fill: #0F0F10; }
+.date-cell.forecast-day { -fx-text-fill: -c2; }
+
+/* Chips wie in der Tracker-App */
+.chip {
+    -fx-background-color: transparent;
+    -fx-background-radius: 12;
+    -fx-border-color: -line;
+    -fx-border-radius: 12;
+    -fx-text-fill: -ink;
+    -fx-font-size: 13px;
+    -fx-min-height: 38;
+    -fx-padding: 0 10 0 10;
+    -fx-cursor: hand;
+}
+.chip:hover { -fx-background-color: -surface; }
+.chip:selected {
     -fx-background-color: -ink;
     -fx-border-color: -ink;
+    -fx-text-fill: #0F0F10;
 }
-.device:focused { -fx-border-color: -price; }
-.device:selected:focused { -fx-border-color: -price; }
-.device-name { -fx-text-fill: -ink; -fx-font-size: 14px; -fx-font-weight: bold; }
-.device-spec { -fx-text-fill: -muted; -fx-font-size: 12px; }
-.device:selected .device-name { -fx-text-fill: white; }
-.device:selected .device-spec { -fx-text-fill: #B9C6D2; }
-
-.date-picker, .spinner {
-    -fx-background-radius: 8;
-}
-.date-picker > .text-field, .spinner > .text-field {
-    -fx-background-color: white;
-    -fx-background-radius: 8 0 0 8;
-    -fx-border-color: -line;
-    -fx-border-radius: 8 0 0 8;
-    -fx-padding: 7 10 7 10;
-    -fx-text-fill: -ink;
-}
-.date-picker > .arrow-button, .spinner .increment-arrow-button, .spinner .decrement-arrow-button {
-    -fx-background-color: #F3F6F8;
-}
-.date-cell.forecast-day { -fx-text-fill: -price; -fx-font-weight: bold; }
 
 .check-box { -fx-text-fill: -ink; }
 .check-box > .box {
-    -fx-background-color: white;
+    -fx-background-color: -surface;
     -fx-border-color: -line;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
 }
-.check-box:selected > .box { -fx-background-color: -ink; -fx-border-color: -ink; }
-.check-box:selected > .box > .mark { -fx-background-color: white; }
+.check-box:selected > .box { -fx-background-color: -accent; -fx-border-color: -accent; }
+.check-box:selected > .box > .mark { -fx-background-color: #111112; }
 
-/* ---------- Hauptbereich ---------- */
-
-.main-scroll, .main-scroll > .viewport { -fx-background-color: -mist; -fx-background: -mist; }
-.main { -fx-padding: 34 40 40 40; }
-
-.date-line { -fx-text-fill: -muted; -fx-font-size: 14px; }
-
-/* Die Antwort ist das Erste, was man liest */
-.headline {
-    -fx-text-fill: -ink;
-    -fx-font-size: 34px;
-    -fx-font-weight: bold;
+.spinner {
+    -fx-background-color: -surface;
+    -fx-background-radius: 12;
+    -fx-border-color: -line;
+    -fx-border-radius: 12;
 }
-.headline.error { -fx-text-fill: #9A3B3B; -fx-font-size: 26px; }
+.spinner > .text-field { -fx-background-color: transparent; -fx-text-fill: -ink; -fx-padding: 8 12 8 12; }
+.spinner .increment-arrow-button, .spinner .decrement-arrow-button { -fx-background-color: transparent; }
+.spinner .increment-arrow, .spinner .decrement-arrow { -fx-background-color: -muted; }
+.spinner:disabled { -fx-opacity: 0.4; }
 
-.subline { -fx-text-fill: -ink; -fx-font-size: 15px; }
+/* ---------- Rechte Seite ---------- */
 
-.saving {
-    -fx-background-color: rgba(19,141,127,0.10);
-    -fx-background-radius: 999;
-    -fx-text-fill: #0E6F64;
-    -fx-font-size: 13px;
-    -fx-font-weight: bold;
-    -fx-padding: 6 14 6 14;
-}
-.saving.neutral {
-    -fx-background-color: rgba(102,120,138,0.10);
-    -fx-text-fill: -muted;
-    -fx-font-weight: normal;
+.main-scroll, .main-scroll > .viewport { -fx-background-color: -bg; -fx-background: -bg; }
+.main-scroll .scroll-bar { -fx-background-color: transparent; }
+.main-scroll .scroll-bar .thumb { -fx-background-color: -surf2; -fx-background-radius: 4; }
+.main-scroll .scroll-bar .increment-button, .main-scroll .scroll-bar .decrement-button { -fx-padding: 0; }
+.main { -fx-padding: 30 28 28 8; }
+
+.card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 18;
+    -fx-padding: 20 22 20 22;
 }
 
-.panel {
-    -fx-background-color: white;
-    -fx-background-radius: 14;
-    -fx-padding: 18 20 16 20;
+.hero-time { -fx-font-size: 44px; -fx-font-weight: bold; }
+.hero-text { -fx-text-fill: -muted; -fx-font-size: 14px; }
+.hero-error { -fx-text-fill: #FF8A7A; -fx-font-size: 22px; -fx-font-weight: bold; }
+
+.stat-value { -fx-font-size: 24px; -fx-font-weight: bold; }
+.stat-value.good { -fx-text-fill: -accent; }
+.stat-label { -fx-text-fill: -muted; -fx-font-size: 12px; }
+
+.pill {
+    -fx-background-color: -surf2;
+    -fx-background-radius: 10;
+    -fx-padding: 5 10 5 10;
+    -fx-font-size: 12px;
 }
+.pill.good { -fx-background-color: rgba(48,213,143,0.14); -fx-text-fill: -accent; }
+
+.card-title { -fx-font-size: 13px; -fx-font-weight: bold; }
 .legend { -fx-text-fill: -muted; -fx-font-size: 12px; }
 
-.section-title { -fx-text-fill: -ink; -fx-font-size: 15px; -fx-font-weight: bold; }
+/* Vergleich: dünne Balken wie in der Tracker-App */
+.bar { -fx-background-color: -surf2; -fx-background-radius: 3; -fx-min-height: 6; -fx-max-height: 6; }
+.bar-fill { -fx-background-color: #5A5A60; -fx-background-radius: 3; -fx-min-height: 6; -fx-max-height: 6; }
+.bar-fill.best { -fx-background-color: -accent; }
+.cmp-name { -fx-font-size: 13px; }
+.cmp-value { -fx-font-size: 13px; -fx-font-weight: bold; }
+.cmp-value.best { -fx-text-fill: -accent; }
 
-.row-name { -fx-text-fill: -ink; }
-.row-name-best { -fx-text-fill: -ink; -fx-font-weight: bold; }
-.row-cost { -fx-text-fill: -ink; -fx-font-size: 14px; }
-.row-cost-best { -fx-text-fill: #0E6F64; -fx-font-size: 14px; -fx-font-weight: bold; }
+.fact-key { -fx-text-fill: -muted; -fx-font-size: 12px; }
+.fact-value { -fx-font-size: 13px; }
 
-.bar-track { -fx-background-color: #DCE3E9; -fx-background-radius: 4; -fx-min-height: 8; -fx-max-height: 8; }
-.bar { -fx-background-color: #9AA9B6; -fx-background-radius: 4; }
-.bar-best { -fx-background-color: -tide; -fx-background-radius: 4; }
-
-.fact { -fx-text-fill: -muted; -fx-font-size: 12px; }
-
-.progress-indicator { -fx-progress-color: -price; }
+.progress-indicator { -fx-progress-color: -accent; }

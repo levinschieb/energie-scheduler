@@ -12,6 +12,7 @@ import javafx.application.Application;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -25,39 +26,50 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Präsentationsschicht. Links die Eingabe, rechts die Antwort. Jede Änderung plant sofort neu
- * (im Hintergrund, weil Wetter-API und WoT übers Netz gehen). Keine Rechenlogik hier.
+ * Präsentationsschicht im Stil der Tracker-App. Links die Eingabe, rechts das Ergebnis.
+ * Jede Änderung plant sofort neu (im Hintergrund, weil Wetter-API und WoT übers Netz gehen).
+ * Keine Rechenlogik hier, alles läuft über den PlanningService.
  */
 public class MainApp extends Application {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMAN);
     private static final Locale DE = Locale.GERMAN;
+    private static final DateTimeFormatter LONG = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", DE);
+    private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", DE);
+    private static final int[] FINISH_OPTIONS = {24, 7, 12, 18, 22};
 
     private ThingServer server;
     private PlanningService service;
 
+    // Eingabe
     private final ToggleGroup deviceGroup = new ToggleGroup();
+    private final ToggleGroup finishGroup = new ToggleGroup();
     private final DatePicker datePicker = new DatePicker();
-    private final Label dayHint = new Label();
-    private final Spinner<Integer> finishBy = new Spinner<>(1, 24, 24);
+    private final Label dayTitle = new Label();
+    private final Label dayKind = new Label();
+    private final Button prevDay = new Button("‹");
+    private final Button nextDay = new Button("›");
     private final CheckBox compareCheck = new CheckBox("Mit eigener Startzeit vergleichen");
     private final Spinner<Integer> fixedStart = new Spinner<>(0, 23, 18);
 
+    // Ergebnis
     private final Label dateLine = new Label();
-    private final Label headline = new Label("Wähle links ein Gerät und einen Tag.");
-    private final Label subline = new Label("Der Plan wird sofort berechnet.");
-    private final Label saving = new Label();
-    private final DayRibbon ribbon = new DayRibbon();
-    private final VBox comparison = new VBox(10);
-    private final Label weatherLine = new Label();
-    private final Label wotLine = new Label();
     private final ProgressIndicator busy = new ProgressIndicator();
+    private final Label heroCaption = new Label();
+    private final Label heroTime = new Label();
+    private final Label heroText = new Label();
+    private final Label costValue = new Label();
+    private final Label savingValue = new Label();
+    private final Label note = new Label();
+    private final DayRibbon ribbon = new DayRibbon();
+    private final VBox comparison = new VBox(16);
+    private final GridPane facts = new GridPane();
+    private final VBox resultBody = new VBox(16);
 
     private int requestId;
 
     @Override
     public void init() throws Exception {
-        // WoT-Server mit den simulierten Geräten im selben Prozess (nur localhost, Port 8080)
+        // WoT-Server mit den simulierten Geräten im selben Prozess (nur localhost)
         try {
             server = new ThingServer(Device.defaults(), 8080);
         } catch (java.net.BindException e) {
@@ -75,11 +87,11 @@ public class MainApp extends Application {
         root.setLeft(buildSidebar());
         root.setCenter(buildMain());
 
-        Scene scene = new Scene(root, 1180, 760);
+        Scene scene = new Scene(root, 1200, 800, Color.web("#0F0F10"));
         scene.getStylesheets().add(getClass().getResource("/ui/style.css").toExternalForm());
         stage.setTitle("Energie-Scheduler");
-        stage.setMinWidth(980);
-        stage.setMinHeight(680);
+        stage.setMinWidth(1040);
+        stage.setMinHeight(700);
         stage.setScene(scene);
         stage.show();
         replan();
@@ -90,290 +102,396 @@ public class MainApp extends Application {
         server.stop();
     }
 
-    // ---------- Eingabe ----------
+    // ---------------------------------------------------------------- Eingabe
 
-    private VBox buildSidebar() {
+    private ScrollPane buildSidebar() {
         Label title = new Label("Energie-Scheduler");
         title.getStyleClass().add("app-title");
-        Label tagline = new Label("Wann läuft welches Gerät am günstigsten?");
-        tagline.getStyleClass().add("muted");
-        tagline.setWrapText(true);
+        Label tagline = wrap(new Label("Wann läuft welches Gerät am günstigsten?"), "muted");
 
-        VBox devices = new VBox(6);
+        VBox devices = new VBox(8);
         for (Device d : service.devices()) {
-            ToggleButton b = new ToggleButton();
-            b.setUserData(d);
-            b.setToggleGroup(deviceGroup);
-            b.getStyleClass().add("device");
-            b.setMaxWidth(Double.MAX_VALUE);
-            Label name = new Label(d.name());
-            name.getStyleClass().add("device-name");
-            Label spec = new Label(String.format(DE, "%.1f kW, %s", d.powerKw(), hours(d.durationH())));
-            spec.getStyleClass().add("device-spec");
-            b.setGraphic(new VBox(2, name, spec));
-            devices.getChildren().add(b);
+            devices.getChildren().add(deviceRow(d));
         }
         deviceGroup.selectToggle(deviceGroup.getToggles().get(0));
-        // Auswahl darf nicht leer werden
-        deviceGroup.selectedToggleProperty().addListener((o, old, now) -> {
-            if (now == null) deviceGroup.selectToggle(old); else replan();
-        });
+        keepSelected(deviceGroup);
+
+        // Tag: Pfeile springen zum vorigen/nächsten Tag mit Daten, Kalender für größere Sprünge
+        prevDay.getStyleClass().add("icon-btn");
+        nextDay.getStyleClass().add("icon-btn");
+        prevDay.setOnAction(e -> step(-1));
+        nextDay.setOnAction(e -> step(1));
+        dayTitle.getStyleClass().add("day-title");
+        wrap(dayKind, "small");
+        VBox dayText = new VBox(2, dayTitle, dayKind);
+        HBox.setHgrow(dayText, Priority.ALWAYS);
+        dayText.setAlignment(Pos.CENTER_LEFT);
+        HBox dayNav = new HBox(12, prevDay, dayText, nextDay);
+        dayNav.setAlignment(Pos.CENTER_LEFT);
 
         datePicker.setValue(service.defaultDate());
         datePicker.setShowWeekNumbers(false);
         datePicker.setMaxWidth(Double.MAX_VALUE);
+        datePicker.setPromptText("Datum wählen");
         datePicker.setDayCellFactory(p -> new DateCell() {
             @Override public void updateItem(LocalDate d, boolean empty) {
                 super.updateItem(d, empty);
-                boolean none = empty || service.kind(d) == DayKind.NONE;
-                setDisable(none);
+                DayKind k = empty ? DayKind.NONE : service.kind(d);
+                setDisable(k == DayKind.NONE);
                 getStyleClass().remove("forecast-day");
-                if (!none && service.kind(d) == DayKind.WEATHER_ONLY) {
-                    getStyleClass().add("forecast-day");
-                }
+                if (k == DayKind.WEATHER_ONLY) getStyleClass().add("forecast-day");
             }
         });
         datePicker.valueProperty().addListener(o -> replan());
-        dayHint.getStyleClass().add("hint");
-        dayHint.setWrapText(true);
 
-        finishBy.setMaxWidth(Double.MAX_VALUE);
-        finishBy.valueProperty().addListener(o -> replan());
+        // Fertig bis: wenige klare Optionen statt Zahlenfeld
+        FlowPane finishChips = new FlowPane(8, 8);
+        for (int h : FINISH_OPTIONS) {
+            ToggleButton chip = new ToggleButton(h == 24 ? "Egal" : String.format("%02d:00", h));
+            chip.setUserData(h);
+            chip.setToggleGroup(finishGroup);
+            chip.getStyleClass().add("chip");
+            finishChips.getChildren().add(chip);
+        }
+        finishGroup.selectToggle(finishGroup.getToggles().get(0));
+        keepSelected(finishGroup);
 
-        fixedStart.setMaxWidth(Double.MAX_VALUE);
+        fixedStart.setMaxWidth(110);
         fixedStart.disableProperty().bind(compareCheck.selectedProperty().not());
         fixedStart.valueProperty().addListener(o -> { if (compareCheck.isSelected()) replan(); });
         compareCheck.selectedProperty().addListener(o -> replan());
-        compareCheck.setWrapText(true);
+        HBox fixedRow = new HBox(10, fixedStart, wrap(new Label("Uhr Start"), "muted"));
+        fixedRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label data = new Label(String.format("Messwerte %s bis %s. Danach rechnet die App mit der "
-                        + "Wettervorhersage für Linz.", shortDate(service.firstDate()), shortDate(service.lastMeasuredDate())));
-        data.getStyleClass().add("hint");
-        data.setWrapText(true);
-        Region spacer = new Region();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
+        Label data = wrap(new Label(String.format("Messwerte vom %s bis %s. Danach rechnet die App mit der "
+                + "echten Wettervorhersage für Linz (blau im Kalender).",
+                service.firstDate().format(DateTimeFormatter.ofPattern("d.M.yyyy")),
+                service.lastMeasuredDate().format(DateTimeFormatter.ofPattern("d.M.yyyy")))), "small");
 
-        VBox side = new VBox(
+        VBox side = new VBox(26,
                 new VBox(4, title, tagline),
-                field("Gerät", devices),
-                field("Tag", new VBox(6, datePicker, dayHint)),
-                field("Spätestens fertig um", withSuffix(finishBy, "Uhr")),
-                new VBox(8, compareCheck, withSuffix(fixedStart, "Uhr Start")),
-                spacer, data);
-        side.setSpacing(24);
+                section("Gerät", devices),
+                section("Tag", new VBox(12, dayNav, datePicker)),
+                section("Spätestens fertig um", finishChips),
+                section("Vergleich", new VBox(10, compareCheck, fixedRow)),
+                data);
         side.getStyleClass().add("sidebar");
-        side.setPrefWidth(310);
-        return side;
+        side.setPrefWidth(340);
+        side.setMaxWidth(340);
+
+        ScrollPane scroll = new ScrollPane(side);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("main-scroll");
+        scroll.setPrefWidth(352);
+        return scroll;
     }
 
-    private static VBox field(String label, javafx.scene.Node control) {
-        Label l = new Label(label);
-        l.getStyleClass().add("field-label");
-        return new VBox(8, l, control);
+    private ToggleButton deviceRow(Device d) {
+        Label kw = new Label(String.format(DE, d.powerKw() == Math.floor(d.powerKw()) ? "%.0f" : "%.1f", d.powerKw()));
+        StackPane tile = new StackPane(kw);
+        tile.getStyleClass().add("tile");
+
+        Label name = new Label(d.name());
+        name.getStyleClass().add("row-name");
+        Label spec = new Label(String.format(DE, "%s kW, läuft %s", fmt(d.powerKw()), hours(d.durationH())));
+        spec.getStyleClass().add("row-sub");
+        VBox text = new VBox(2, name, spec);
+
+        HBox graphic = new HBox(12, tile, text);
+        graphic.setAlignment(Pos.CENTER_LEFT);
+        ToggleButton b = new ToggleButton();
+        b.setGraphic(graphic);
+        b.setUserData(d);
+        b.setToggleGroup(deviceGroup);
+        b.getStyleClass().add("rowcard");
+        b.setMaxWidth(Double.MAX_VALUE);
+        return b;
     }
 
-    private static HBox withSuffix(javafx.scene.Node control, String suffix) {
-        Label s = new Label(suffix);
-        s.getStyleClass().add("muted");
-        HBox.setHgrow(control, Priority.ALWAYS);
-        HBox box = new HBox(10, control, s);
-        box.setAlignment(Pos.CENTER_LEFT);
-        return box;
+    /** Eine Auswahl darf nie leer werden; jede Änderung plant neu. */
+    private void keepSelected(ToggleGroup group) {
+        group.selectedToggleProperty().addListener((o, old, now) -> {
+            if (now == null) group.selectToggle(old); else replan();
+        });
     }
 
-    // ---------- Ergebnis ----------
+    private void step(int direction) {
+        LocalDate d = datePicker.getValue() == null ? service.defaultDate() : datePicker.getValue();
+        for (int i = 0; i < 4000; i++) {
+            d = d.plusDays(direction);
+            if (d.isBefore(service.firstDate()) || d.isAfter(service.lastDate())) return;
+            if (service.kind(d) != DayKind.NONE) {
+                datePicker.setValue(d);
+                return;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Ergebnis
 
     private ScrollPane buildMain() {
-        dateLine.getStyleClass().add("date-line");
-        headline.getStyleClass().add("headline");
-        headline.setWrapText(true);
-        subline.getStyleClass().add("subline");
-        subline.setWrapText(true);
-        saving.getStyleClass().add("saving");
-        saving.setVisible(false);
-        saving.managedProperty().bind(saving.visibleProperty());
-
-        busy.setMaxSize(22, 22);
+        dateLine.getStyleClass().add("muted");
+        busy.setMaxSize(18, 18);
         busy.setVisible(false);
-        HBox top = new HBox(12, dateLine, busy);
+        HBox top = new HBox(10, dateLine, busy);
         top.setAlignment(Pos.CENTER_LEFT);
 
-        HBox legend = new HBox(22,
-                legendItem(DayRibbon.PRICE.deriveColor(0, 1, 1, 0.5), "Strompreis je Stunde", false),
+        // Empfehlung
+        heroCaption.getStyleClass().add("section");
+        heroTime.getStyleClass().add("hero-time");
+        wrap(heroText, "hero-text");
+        VBox heroLeft = new VBox(4, heroCaption, heroTime, heroText);
+        HBox.setHgrow(heroLeft, Priority.ALWAYS);
+        HBox stats = new HBox(28, stat(costValue, "Netzstrom für den Tag"), stat(savingValue, "gespart gegenüber Netzpreis-Plan"));
+        stats.setAlignment(Pos.TOP_RIGHT);
+        HBox heroRow = new HBox(24, heroLeft, stats);
+        wrap(note, "pill");
+        note.setMaxWidth(Double.MAX_VALUE);
+        VBox hero = card(new VBox(16, heroRow, note));
+
+        // Tagesverlauf
+        Label dayTitleLbl = new Label("Tagesverlauf");
+        dayTitleLbl.getStyleClass().add("card-title");
+        Region grow = new Region();
+        HBox.setHgrow(grow, Priority.ALWAYS);
+        HBox legend = new HBox(18,
+                legendItem(DayRibbon.PRICE.deriveColor(0, 1, 1, 0.6), "Strompreis", false),
                 legendItem(DayRibbon.SUN, "Sonnenstrom", false),
-                legendItem(DayRibbon.TIDE, "Speicherstand", true),
-                legendItem(DayRibbon.INK, "Empfohlene Laufzeit", false));
-        legend.setAlignment(Pos.CENTER_LEFT);
+                legendItem(DayRibbon.TIDE, "Speicher", true),
+                legendItem(DayRibbon.INK, "Laufzeit", false));
+        legend.setAlignment(Pos.CENTER_RIGHT);
+        HBox dayHead = new HBox(dayTitleLbl, grow, legend);
+        dayHead.setAlignment(Pos.CENTER_LEFT);
+        VBox dayCard = card(new VBox(10, dayHead, ribbon));
 
-        VBox dayPanel = new VBox(12, ribbon, legend);
-        dayPanel.getStyleClass().add("panel");
+        // Vergleich und Fakten nebeneinander
+        Label cmpTitle = new Label("Kostenvergleich für den Haushalt");
+        cmpTitle.getStyleClass().add("card-title");
+        VBox cmpCard = card(new VBox(16, cmpTitle, comparison));
+        Label factTitle = new Label("Wetter und Gerät");
+        factTitle.getStyleClass().add("card-title");
+        facts.setHgap(16);
+        facts.setVgap(10);
+        ColumnConstraints k = new ColumnConstraints(120);
+        ColumnConstraints v = new ColumnConstraints();
+        v.setHgrow(Priority.ALWAYS);
+        facts.getColumnConstraints().addAll(k, v);
+        VBox factCard = card(new VBox(16, factTitle, facts));
+        HBox.setHgrow(cmpCard, Priority.ALWAYS);
+        HBox.setHgrow(factCard, Priority.ALWAYS);
+        cmpCard.setPrefWidth(1);
+        factCard.setPrefWidth(1);
+        HBox bottom = new HBox(16, cmpCard, factCard);
 
-        Label compTitle = new Label("So viel kostet der Tag für den ganzen Haushalt");
-        compTitle.getStyleClass().add("section-title");
-
-        weatherLine.getStyleClass().add("fact");
-        weatherLine.setWrapText(true);
-        wotLine.getStyleClass().add("fact");
-        wotLine.setWrapText(true);
-
-        VBox main = new VBox(top, headline, subline, saving, dayPanel,
-                new VBox(14, compTitle, comparison), new VBox(6, weatherLine, wotLine));
-        main.setSpacing(18);
-        VBox.setMargin(dayPanel, new Insets(10, 0, 0, 0));
+        resultBody.getChildren().addAll(dayCard, bottom);
+        VBox main = new VBox(16, top, hero, resultBody);
         main.getStyleClass().add("main");
 
         ScrollPane scroll = new ScrollPane(main);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.getStyleClass().add("main-scroll");
         return scroll;
     }
 
-    private static HBox legendItem(Color c, String text, boolean line) {
-        javafx.scene.Node swatch = line ? new Rectangle(16, 3, c) : new Circle(5, c);
-        Label l = new Label(text);
-        l.getStyleClass().add("legend");
-        HBox box = new HBox(7, swatch, l);
-        box.setAlignment(Pos.CENTER_LEFT);
-        return box;
-    }
-
-    // ---------- Ablauf ----------
+    // ---------------------------------------------------------------- Ablauf
 
     private void replan() {
-        if (service == null || deviceGroup.getSelectedToggle() == null) {
+        if (service == null || deviceGroup.getSelectedToggle() == null || finishGroup.getSelectedToggle() == null) {
             return;
         }
         Device device = (Device) deviceGroup.getSelectedToggle().getUserData();
+        int finish = (Integer) finishGroup.getSelectedToggle().getUserData();
         LocalDate date = datePicker.getValue();
-        updateDayHint(date);
+        Integer fixed = compareCheck.isSelected() ? fixedStart.getValue() : null;
+        updateDayNav(date);
         if (service.kind(date) == DayKind.NONE) {
-            showError("Für diesen Tag gibt es keine Daten. Wähle einen Tag im Kalender, der nicht ausgegraut ist.");
+            showError("Keine Daten für diesen Tag", "Wähle einen Tag, der im Kalender nicht ausgegraut ist.");
             return;
         }
-        int finish = finishBy.getValue();
-        Integer fixed = compareCheck.isSelected() ? fixedStart.getValue() : null;
         int id = ++requestId;
-
         Task<Plan> task = new Task<>() {
             @Override protected Plan call() {
                 return service.plan(device, date, finish, fixed);
             }
         };
         task.setOnSucceeded(e -> { if (id == requestId) { busy.setVisible(false); showPlan(task.getValue()); } });
-        task.setOnFailed(e -> { if (id == requestId) { busy.setVisible(false); showError(task.getException().getMessage()); } });
+        task.setOnFailed(e -> { if (id == requestId) { busy.setVisible(false);
+            showError("Kein Plan möglich", task.getException().getMessage()); } });
         busy.setVisible(true);
         Thread t = new Thread(task, "planung");
         t.setDaemon(true);
         t.start();
     }
 
-    private void updateDayHint(LocalDate date) {
+    private void updateDayNav(LocalDate date) {
+        dayTitle.setText(date == null ? "Kein Tag gewählt" : cap(date.format(SHORT)));
         switch (service.kind(date)) {
-            case MEASURED -> dayHint.setText("Gemessener PV-Ertrag und Verbrauch dieses Tages.");
-            case WEATHER_ONLY -> dayHint.setText("Kein Messwert: PV aus echter Wettervorhersage, Verbrauch als Monatsdurchschnitt.");
-            default -> dayHint.setText("Keine Daten für diesen Tag.");
+            case MEASURED -> dayKind.setText("Gemessene Werte");
+            case WEATHER_ONLY -> dayKind.setText("Wettervorhersage, Verbrauch geschätzt");
+            default -> dayKind.setText("Keine Daten");
         }
+        prevDay.setDisable(date == null || !date.isAfter(service.firstDate()));
+        nextDay.setDisable(date == null || !date.isBefore(service.lastDate()));
     }
 
     private void showPlan(Plan p) {
-        dateLine.setText(cap(p.date().format(DAY)));
-        headline.setText(String.format("%s um %02d:00 Uhr starten", p.device().name(), p.start2()));
-        subline.setText(String.format(DE, "Fertig um %02d:00 Uhr. Der Haushalt bezahlt an diesem Tag %s für Netzstrom.",
-                p.finishHour(), eur(p.result2().costEur())));
-        headline.getStyleClass().remove("error");
+        resultBody.setVisible(true);
+        resultBody.setManaged(true);
+        dateLine.setText(cap(p.date().format(LONG)));
+        heroCaption.setText("Empfehlung für " + p.device().name());
+        heroTime.getStyleClass().setAll("label", "hero-time");
+        heroTime.setText(String.format("%02d:00 – %02d:00", p.start2(), p.finishHour()));
+        heroText.setText(String.format("Um %02d:00 Uhr starten, um %02d:00 Uhr fertig.", p.start2(), p.finishHour()));
 
+        costValue.setText(eur(p.result2().costEur()));
         double s = p.savingEur();
+        savingValue.setText(eur(Math.max(0, s)));
+        savingValue.getStyleClass().remove("good");
+        note.getStyleClass().remove("good");
         if (s > 0.005) {
-            saving.setText(String.format(DE, "%s günstiger als nach Netzpreis allein geplant (%02d:00 Uhr)",
-                    eur(s), p.start1()));
-            saving.getStyleClass().remove("neutral");
+            savingValue.getStyleClass().add("good");
+            note.getStyleClass().add("good");
+            note.setText(String.format("Mit Sonnenstrom und Speicher ist dieser Zeitpunkt günstiger als %02d:00 Uhr, "
+                    + "wo der Netzstrom am billigsten wäre.", p.start1()));
         } else {
-            saving.setText("Gleich günstig wie nach Netzpreis allein geplant: An diesem Tag reicht der Sonnenstrom nicht für einen Vorteil.");
-            if (!saving.getStyleClass().contains("neutral")) saving.getStyleClass().add("neutral");
+            note.setText("Heute bringt die Sonne keinen Vorteil. Der günstigste Netzpreis entscheidet.");
         }
-        saving.setVisible(true);
 
         ribbon.show(p);
         showComparison(p);
-
-        Weather w = p.weather();
-        if (w != null) {
-            weatherLine.setText(String.format(DE, "%s in Linz: %.1f kWh/m² Sonneneinstrahlung, bis %.0f °C, im Schnitt %.0f %% bewölkt. Quelle: Open-Meteo.",
-                    w.forecast() ? "Wettervorhersage" : "Wetter", w.radiationKwhM2(), w.maxTemperature(), w.meanCloudCover()));
-        } else {
-            weatherLine.setText("Wetterdaten nicht abrufbar (" + p.weatherError() + "). Der gemessene PV-Ertrag ist "
-                    + "deshalb gleichmäßig zwischen 6 und 20 Uhr verteilt.");
-        }
-        wotLine.setText(String.format("Das Gerät hat den Plan über die WoT-Schnittstelle bekommen und meldet: %s ab %02d:00 Uhr.",
-                "RUNNING".equals(p.thingStatus()) ? "eingeplant" : p.thingStatus(), p.start2()));
+        showFacts(p);
     }
 
     private void showComparison(Plan p) {
         comparison.getChildren().clear();
         double max = Math.max(p.result1().costEur(), p.result2().costEur());
         if (p.fixedResult() != null) max = Math.max(max, p.fixedResult().costEur());
-        comparison.getChildren().add(costRow("Empfohlen: mit Sonne und Speicher", p.start2(), p.result2(), max, true));
-        comparison.getChildren().add(costRow("Nur nach Netzpreis", p.start1(), p.result1(), max, false));
+        comparison.getChildren().add(cmpRow("Empfehlung, ab " + hh(p.start2()), p.result2(), max, true));
+        comparison.getChildren().add(cmpRow("Nur nach Netzpreis, ab " + hh(p.start1()), p.result1(), max, false));
         if (p.fixedResult() != null) {
-            comparison.getChildren().add(costRow("Deine Startzeit", p.fixedStart(), p.fixedResult(), max, false));
+            comparison.getChildren().add(cmpRow("Deine Startzeit, ab " + hh(p.fixedStart()), p.fixedResult(), max, false));
         }
     }
 
-    private static GridPane costRow(String name, int start, EnergySimulator.Result r, double max, boolean best) {
-        Label n = new Label(name);
-        n.getStyleClass().add(best ? "row-name-best" : "row-name");
-        Label when = new Label(String.format("ab %02d:00", start));
-        when.getStyleClass().add("muted");
-        Label cost = new Label(eur(r.costEur()));
-        cost.getStyleClass().add(best ? "row-cost-best" : "row-cost");
-
-        Region bar = new Region();
-        bar.getStyleClass().add(best ? "bar-best" : "bar");
-        double rel = max > 0 ? Math.max(0.02, r.costEur() / max) : 0.02;
-        StackPane track = new StackPane(bar);
-        track.getStyleClass().add("bar-track");
-        track.setAlignment(Pos.CENTER_LEFT);
-        bar.maxWidthProperty().bind(track.widthProperty().multiply(rel));
-        bar.setMinHeight(8);
-        bar.setMaxHeight(8);
-
-        GridPane row = new GridPane();
-        row.setHgap(16);
-        ColumnConstraints c0 = new ColumnConstraints(250);
-        ColumnConstraints c1 = new ColumnConstraints(70);
-        ColumnConstraints c2 = new ColumnConstraints();
-        c2.setHgrow(Priority.ALWAYS);
-        ColumnConstraints c3 = new ColumnConstraints(80);
-        c3.setHalignment(javafx.geometry.HPos.RIGHT);
-        row.getColumnConstraints().addAll(c0, c1, c2, c3);
-        row.addRow(0, n, when, track, cost);
-        return row;
+    private void showFacts(Plan p) {
+        facts.getChildren().clear();
+        int r = 0;
+        Weather w = p.weather();
+        if (w != null) {
+            fact(r++, "Sonne", String.format(DE, "%.1f kWh/m²", w.radiationKwhM2()));
+            fact(r++, "Temperatur", String.format(DE, "bis %.0f °C", w.maxTemperature()));
+            fact(r++, "Bewölkung", String.format(DE, "%.0f %%", w.meanCloudCover()));
+            fact(r++, "Quelle", w.forecast() ? "Open-Meteo, Vorhersage" : "Open-Meteo, gemessen");
+        } else {
+            fact(r++, "Wetter", "Nicht abrufbar. PV gleichmäßig 6–20 Uhr verteilt.");
+        }
+        Label status = new Label("RUNNING".equals(p.thingStatus())
+                ? "Eingeplant ab " + hh(p.start2()) : String.valueOf(p.thingStatus()));
+        status.getStyleClass().addAll("pill", "good");
+        Label key = new Label("Gerät (WoT)");
+        key.getStyleClass().add("fact-key");
+        facts.addRow(r, key, status);
     }
 
-    private void showError(String message) {
+    private void fact(int row, String key, String value) {
+        Label k = new Label(key);
+        k.getStyleClass().add("fact-key");
+        facts.addRow(row, k, wrap(new Label(value), "fact-value"));
+    }
+
+    private void showError(String title, String message) {
         busy.setVisible(false);
-        headline.setText("Kein Plan möglich");
-        if (!headline.getStyleClass().contains("error")) headline.getStyleClass().add("error");
-        subline.setText(message);
-        saving.setVisible(false);
+        heroCaption.setText("");
+        heroTime.getStyleClass().setAll("label", "hero-error");
+        heroTime.setText(title);
+        heroText.setText(message);
+        costValue.setText("–");
+        savingValue.setText("–");
+        savingValue.getStyleClass().remove("good");
+        note.getStyleClass().remove("good");
+        note.setText("Die Planung läuft automatisch, sobald ein gültiger Tag gewählt ist.");
+        resultBody.setVisible(false);
+        resultBody.setManaged(false);
         ribbon.show(null);
-        comparison.getChildren().clear();
-        weatherLine.setText("");
-        wotLine.setText("");
     }
 
-    // ---------- Formatierung ----------
+    // ---------------------------------------------------------------- Bausteine
+
+    private static VBox section(String label, Node content) {
+        Label l = new Label(label);
+        l.getStyleClass().add("section");
+        return new VBox(10, l, content);
+    }
+
+    private static VBox card(Node content) {
+        VBox c = new VBox(content);
+        c.getStyleClass().add("card");
+        return c;
+    }
+
+    private static VBox stat(Label value, String caption) {
+        value.getStyleClass().add("stat-value");
+        Label c = new Label(caption);
+        c.getStyleClass().add("stat-label");
+        VBox box = new VBox(2, value, c);
+        box.setAlignment(Pos.TOP_RIGHT);
+        return box;
+    }
+
+    private static VBox cmpRow(String name, EnergySimulator.Result r, double max, boolean best) {
+        Label n = new Label(name);
+        n.getStyleClass().add("cmp-name");
+        Label v = new Label(eur(r.costEur()));
+        v.getStyleClass().add("cmp-value");
+        if (best) v.getStyleClass().add("best");
+        Region grow = new Region();
+        HBox.setHgrow(grow, Priority.ALWAYS);
+        HBox line = new HBox(n, grow, v);
+
+        Region fill = new Region();
+        fill.getStyleClass().add("bar-fill");
+        if (best) fill.getStyleClass().add("best");
+        StackPane bar = new StackPane(fill);
+        bar.getStyleClass().add("bar");
+        bar.setAlignment(Pos.CENTER_LEFT);
+        double rel = max > 0 ? Math.max(0.02, r.costEur() / max) : 0.02;
+        fill.maxWidthProperty().bind(bar.widthProperty().multiply(rel));
+        return new VBox(7, line, bar);
+    }
+
+    private static HBox legendItem(Color c, String text, boolean line) {
+        Node swatch = line ? new Rectangle(14, 3, c) : new Circle(4.5, c);
+        Label l = new Label(text);
+        l.getStyleClass().add("legend");
+        HBox box = new HBox(6, swatch, l);
+        box.setAlignment(Pos.CENTER_LEFT);
+        return box;
+    }
+
+    /** Umbrechende Labels brauchen eine Mindesthöhe, sonst kürzt JavaFX mit „…“. */
+    private static Label wrap(Label l, String style) {
+        l.setWrapText(true);
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        l.getStyleClass().add(style);
+        return l;
+    }
 
     private static String eur(double v) {
         return String.format(DE, "%.2f €", v);
     }
 
-    private static String hours(double h) {
-        return h == Math.floor(h) ? String.format("%.0f h", h) : String.format(DE, "%.1f h", h);
+    private static String fmt(double v) {
+        return v == Math.floor(v) ? String.format("%.0f", v) : String.format(DE, "%.1f", v);
     }
 
-    private static String shortDate(LocalDate d) {
-        return d.format(DateTimeFormatter.ofPattern("d.M.yyyy"));
+    private static String hours(double h) {
+        return h == 1 ? "1 Stunde" : fmt(h) + " Stunden";
+    }
+
+    private static String hh(int hour) {
+        return String.format("%02d:00", hour);
     }
 
     private static String cap(String s) {

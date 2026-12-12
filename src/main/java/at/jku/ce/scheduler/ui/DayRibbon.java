@@ -19,15 +19,16 @@ import javafx.scene.text.TextAlignment;
  */
 public class DayRibbon extends Region {
 
-    static final Color INK = Color.web("#1F2D3A");
-    static final Color MUTED = Color.web("#66788A");
-    static final Color LINE = Color.web("#D5DDE4");
-    static final Color PRICE = Color.web("#4A63D9");
-    static final Color SUN = Color.web("#F2A900");
-    static final Color TIDE = Color.web("#138D7F");
+    static final Color INK = Color.web("#F4F4F5");
+    static final Color MUTED = Color.web("#A1A1A6");
+    static final Color LINE = Color.web("#303033");
+    static final Color PRICE = Color.web("#4DA3FF");
+    static final Color SUN = Color.web("#FFB340");
+    static final Color TIDE = Color.web("#30D58F");
+    static final Color ON_INK = Color.web("#0F0F10");
 
-    private static final String FONT = "Avenir Next";
-    private static final double PAD_L = 8, PAD_R = 8, PAD_T = 18, AXIS_H = 26, BLOCK_H = 30, GAP = 10;
+    private static final String FONT = "System";
+    private static final double PAD_L = 8, PAD_R = 8, PAD_T = 18, AXIS_H = 26, BLOCK_H = 26, GAP = 10;
 
     private final Canvas canvas = new Canvas();
     private Plan plan;
@@ -84,8 +85,8 @@ public class DayRibbon extends Region {
         for (int i = 0; i < 24; i++) {
             double rel = pMax > 0 ? price[i] / pMax : 0;
             double cheap = pMax > pMin ? 1 - (price[i] - pMin) / (pMax - pMin) : 0.5;
-            double barH = plotH * 0.62 * rel;
-            g.setFill(PRICE.deriveColor(0, 1, 1, 0.16 + 0.34 * cheap));
+            double barH = plotH * 0.55 * rel;
+            g.setFill(PRICE.deriveColor(0, 1, 1, 0.10 + 0.22 * cheap));
             g.fillRoundRect(x(i, colW) + 2, plotBottom - barH, colW - 4, barH, 4, 4);
         }
 
@@ -100,7 +101,7 @@ public class DayRibbon extends Region {
         }
         g.lineTo(x(24, colW), plotBottom);
         g.closePath();
-        g.setFill(SUN.deriveColor(0, 1, 1, 0.28));
+        g.setFill(SUN.deriveColor(0, 1, 1, 0.18));
         g.fill();
         g.setStroke(SUN);
         g.setLineWidth(2);
@@ -128,7 +129,7 @@ public class DayRibbon extends Region {
         g.setFont(Font.font(FONT, 11));
         g.setTextAlign(TextAlignment.LEFT);
         g.setTextBaseline(VPos.BOTTOM);
-        g.fillText(String.format("bis %.1f kWh  /  bis %.0f ct je kWh", kMax, pMax), PAD_L, PAD_T - 4);
+        g.fillText(String.format(java.util.Locale.GERMAN, "Skala: %.1f kWh, %.0f ct/kWh", kMax, pMax), PAD_L, PAD_T - 4);
 
         // Feste Startzeit als gestrichelter Rahmen
         int hours = (int) Math.ceil(plan.device().durationH());
@@ -145,12 +146,12 @@ public class DayRibbon extends Region {
         double bx = x(plan.start2(), colW) + 1, bw = colW * hours - 2;
         g.setFill(INK);
         g.fillRoundRect(bx, blockTop, bw, BLOCK_H, 10, 10);
-        g.setFill(Color.WHITE);
+        g.setFill(ON_INK);
         g.setFont(Font.font(FONT, FontWeight.BOLD, 12));
         g.setTextAlign(TextAlignment.CENTER);
         g.setTextBaseline(VPos.CENTER);
-        String label = String.format("%02d–%02d Uhr", plan.start2(), plan.finishHour());
-        if (bw > 70) {
+        String label = String.format("%02d–%02d", plan.start2(), plan.finishHour());
+        if (bw > 64) {
             g.fillText(label, bx + bw / 2, blockTop + BLOCK_H / 2);
         }
     }
