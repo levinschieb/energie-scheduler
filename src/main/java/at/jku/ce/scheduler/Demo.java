@@ -14,7 +14,12 @@ import java.time.LocalDate;
 public class Demo {
 
     public static void main(String[] args) throws Exception {
-        ThingServer server = new ThingServer(Device.defaults(), 8080);
+        ThingServer server;
+        try {
+            server = new ThingServer(Device.defaults(), 8080);
+        } catch (java.net.BindException e) {
+            server = new ThingServer(Device.defaults(), 0);   // 8080 belegt (z. B. von der App): freien Port nehmen
+        }
         server.start();
         ThingClient client = new ThingClient(server.baseUrl());
         System.out.println("WoT-Server: " + server.baseUrl() + "/things");
